@@ -7,13 +7,13 @@ from pathlib import Path
 
 from . import __version__
 from .codes import CodeBook
-from .config import Config, load_config
+from .config import Config, default_config_path, load_config
+from .profiles import ProfileStore
 from .demo import demo_config
 
 
 def _default_config_path():
-    base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd()
-    p = base / "config.json"
+    p = default_config_path()
     return p if p.is_file() else None
 
 
@@ -32,13 +32,18 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     book = CodeBook.load()
-    if args.config:
+    store = None if args.demo else ProfileStore()          # clients mémorisés automatiquement
+    if args.config:                                         # option avancée: partir d'un fichier de réglages
         cfg = load_config(args.config)
     elif args.demo:
         cfg = demo_config()
     else:
-        p = _default_config_path()
-        cfg = load_config(p) if p else Config()
+        cfg = store.last()
+        if cfg is None:                                     # ancienne installation: config.json à côté de l'exe
+            legacy = _default_config_path()
+            cfg = load_config(legacy) if legacy else Config()
+            if legacy:
+                store.save(cfg)
     if args.ip:
         cfg.plc_ip = args.ip
     if args.serial:
@@ -48,7 +53,7 @@ def main(argv=None) -> int:
 
     from .ui.app import App   # import tardif: les tests de décodeurs n'ont pas besoin de Tk
     app = App(cfg, book, demo=args.demo, theme=args.theme,
-              autoconnect=args.demo or args.connect)
+              autoconnect=args.demo or args.connect, store=store)
     if args.tab:
         app.tabs.set(args.tab)
     if args.screenshot:

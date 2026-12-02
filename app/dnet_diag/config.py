@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -69,10 +71,99 @@ def _parity(v) -> str:
     return v
 
 
+def parse_node_names(text: str) -> dict:
+    """Une ligne par noeud: « 16 = VFD convoyeur 2 » (aussi « 16: nom » ou « 16 nom »)."""
+    names = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.match(r"^(\d{1,2})\s*[=:;,\t ]\s*(.*)$", line)
+        if not m:
+            raise ValueError(f"Ligne {n}: « {line} » — écrire le numéro puis le nom (ex. 16 = VFD convoyeur 2)")
+        mac = int(m.group(1))
+        if not 0 <= mac <= 63:
+            raise ValueError(f"Ligne {n}: adresse {mac} hors de 0 à 63")
+        if m.group(2).strip():
+            names[str(mac)] = m.group(2).strip()
+    return names
+
+
+def parse_scan_list(text: str) -> Optional[list]:
+    """« 3, 16, 20-24 » -> [3, 16, 20, 21, 22, 23, 24]; vide -> None (affichage automatique)."""
+    text = text.strip()
+    if not text:
+        return None
+    out = set()
+    for part in re.split(r"[,;\s]+", text):
+        if not part:
+            continue
+        m = re.fullmatch(r"(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?", part)
+        if not m:
+            raise ValueError(f"« {part} » n'est pas une adresse ou une plage (ex. 3, 16, 20-24)")
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) else a
+        if not (0 <= a <= 63 and 0 <= b <= 63 and a <= b):
+            raise ValueError(f"Plage invalide: {part} (adresses de 0 à 63)")
+        out.update(range(a, b + 1))
+    return sorted(out)
+
+
+def format_scan_list(values: Optional[list]) -> str:
+    if not values:
+        return ""
+    out, start, prev = [], None, None
+    for v in sorted(values):
+        if start is None:
+            start = prev = v
+        elif v == prev + 1:
+            prev = v
+        else:
+            out.append(str(start) if start == prev else f"{start}-{prev}")
+            start = prev = v
+    out.append(str(start) if start == prev else f"{start}-{prev}")
+    return ", ".join(out)
+
+
+def default_config_path() -> Path:
+    """Où enregistrer config.json par défaut: à côté de l'exécutable (le même endroit que celui lu au démarrage)."""
+    base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd()
+    return base / "config.json"
+
+
+def config_to_dict(cfg: Config) -> dict:
+    return {
+        "client": cfg.client, "site": cfg.site, "plc_ip": cfg.plc_ip, "cpu_slot": cfg.cpu_slot,
+        "scanner": cfg.scanner, "program_scope": cfg.program_scope, "poll_ms": cfg.poll_ms,
+        "write_enabled": cfg.write_enabled, "noeuds": dict(cfg.noeuds), "noeuds_scan_list": cfg.noeuds_scan_list,
+        "comm": cfg.comm, "serial_port": cfg.serial_port, "baud": cfg.baud, "parity": cfg.parity,
+        "stop_bits": cfg.stop_bits, "df1_crc": cfg.df1_crc, "df1_dst": cfg.df1_dst, "df1_src": cfg.df1_src,
+    }
+
+
+def save_config(cfg: Config, path=None) -> Path:
+    """Écrit la config en JSON (export). Si le fichier existe, les clés inconnues (ex. « _aide ») sont conservées."""
+    p = Path(path or cfg.path or default_config_path())
+    data = {}
+    if p.is_file():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            data = {}
+    data.update(config_to_dict(cfg))
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    cfg.path = p
+    return p
+
+
 def load_config(path) -> Config:
     p = Path(path)
     with open(p, encoding="utf-8-sig") as f:
         d = json.load(f)
+    return config_from_dict(d, p)
+
+
+def config_from_dict(d: dict, p: Optional[Path] = None) -> Config:
     slot = d.get("cpu_slot", None)
     scan = d.get("noeuds_scan_list")
     cfg = Config(

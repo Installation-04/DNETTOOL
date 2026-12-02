@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from .analysis import LEVEL_ORDER, diagnose
 from .decoders import ETAT_LABELS, format_dt, format_duration
 from .models import NODE_COUNT
 from .view import ViewModel
@@ -50,6 +51,17 @@ def counters_csv(path, vm: ViewModel) -> int:
     return n
 
 
+def session_csv(path, events) -> int:
+    """Événements notés pendant la connexion (du plus ancien au plus récent)."""
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = _writer(f)
+        w.writerow(["Heure", "Source de l'heure", "Noeud", "Nom", "Type", "Événement"])
+        for e in reversed(events):
+            w.writerow([e.when.strftime("%Y-%m-%d %H:%M:%S"), e.source, "" if e.node is None else e.node,
+                        e.name, e.kind, e.text])
+    return len(events)
+
+
 # ------------------------------------------------------------------------- résumé
 
 
@@ -85,6 +97,9 @@ def summary_text(vm: ViewModel) -> str:
         lines.append(f"  Action recommandée: {r.info.action}")
     if not faulted:
         lines.append("Aucun noeud identifié: vérifier l'état du scanner et du réseau.")
+    tips = [h for h in diagnose(vm) if LEVEL_ORDER[h.level] >= 1][:2]
+    if tips:
+        lines.append("Pistes: " + " / ".join(h.title for h in tips))
     return "\n".join(lines)
 
 
@@ -148,6 +163,14 @@ def pdf_report(path, vm: ViewModel):
             st.append(("BACKGROUND", (0, i + 1), (-1, i + 1), colors.HexColor("#fde0e0")))
         tb.setStyle(TableStyle(st))
         return tb
+
+    hints = [h for h in diagnose(vm) if LEVEL_ORDER[h.level] >= 1]
+    if hints:
+        el.append(Paragraph("Pistes de diagnostic", h2))
+        for h in hints:
+            el.append(Paragraph(f"<b>{_p(h.title)}</b>", body))
+            el.append(Paragraph(_p(h.detail), small))
+            el.append(Spacer(1, 3))
 
     el.append(Paragraph("Noeuds en défaut", h2))
     if vm.faulted:

@@ -40,7 +40,7 @@ It has two parts: a small **PLC standard** (a user-defined type, a few tags and 
 1. Download `DNET_Diag-…-windows-x64.exe` from [Releases](https://github.com/Installation-04/DNETTOOL/releases) and check it against `SHA256SUMS.txt`.
 2. The executable is **unsigned**: if SmartScreen warns you, choose *More info → Run anyway*.
 3. Try it without a controller: `DNET_Diag.exe --demo`.
-4. Put your client's [`config.json`](config/exemple_client.json) next to the executable, enter the PLC address and click **Connect**.
+4. Click **Client settings…**, enter the client name, the PLC address and the node names, then click **Connect**. The app **remembers every client automatically**: there is no file to edit, copy or keep next to the executable.
 
 **From source** (Python 3.11+, with `tkinter`)
 
@@ -60,8 +60,9 @@ To install the **PLC standard** in a client's project, download `DNET-Standard-a
 
 ```sh
 DNET_Diag.exe --demo                                  # simulated data, no controller needed
-DNET_Diag.exe --config acme.json --connect            # client config, connect on startup
+DNET_Diag.exe --connect                               # connect on startup to the last client used
 DNET_Diag.exe --ip 192.168.1.10                       # override the PLC address
+DNET_Diag.exe --config acme.json                      # advanced: start from an exported settings file
 DNET_Diag.exe --serial COM3 --baud 19200              # serial DF1 instead of EtherNet/IP
 DNET_Diag.exe --theme light                           # light theme (dark by default)
 ```
@@ -76,9 +77,15 @@ DNET_Diag.exe --theme light                           # light theme (dark by def
 | **Find the failing node** | Node grid with name, MAC ID, status color, error code in plain French, fault counter and the duration of the active fault. Click a node for the probable cause and recommended actions. |
 | **Know when it happened** | Journal of the last 20 faults, newest first, with appearance time, disappearance time and duration, computed from the **PLC clock** (not the laptop's). Filter by node. |
 | **Understand the scanner** | Every `StatusRegister` bit explained, scanner address and status, scrolling device. Nothing is invented: `DnetPowerDetect` is shown as read, marked *to be validated*. |
+| **Trust the times** | If the PLC clock was never set (times like 1998-01-01), the tool says so instead of showing a 29-year fault, and warns when the PLC clock differs from your laptop's. |
 | **Look up any code** | Searchable dictionary of the DeviceNet status codes 65–99 with cause and action; unknown codes point to the 1769-UM009 manual. |
+| **Get fix suggestions** | A **Diagnostic** tab with leads to check on site: many nodes down at once points to the 24 V supply, the trunk cable or the terminations rather than to as many failed devices; code 72 vs 78 tells a recent outage from a node that never came up; repeated faults suggest an intermittent connector. They are leads, not conclusions. |
+| **See the whole network** | An 8×8 **map** of all 64 addresses colored by state (fault, warning, OK, absent, scanner); click a cell for the details. |
+| **Catch what the journal misses** | A **Session** tab that notes every change while you are connected (node falls, comes back, code changes, scanner mode changes, link lost), with an optional **sound alert**. Useful when the PLC clock is wrong. |
+| **Spot the troublemakers** | A **Statistics** tab ranking nodes by fault count, with average and total duration. |
+| **Work for many clients** | A client menu: each client's address, node names and settings are **remembered automatically**. Rename nodes right from the node details. |
 | **Write the report** | CSV of the journal and counters, PDF report, and a **Copy summary** button that puts a short text in the clipboard for your intervention report. |
-| **Stay safe** | **Read-only** by default. The only write is the counters reset, disabled until `"write_enabled": true` is in the config, and confirmed on screen. |
+| **Stay safe** | **Read-only** by default. The only write is the counters reset, disabled until you tick *Allow counters reset* in the client settings, and confirmed on screen. |
 | **Work anywhere** | EtherNet/IP (CompactLogix: IP only; ControlLogix: IP and slot) or serial DF1 over RS-232 or a USB-serial adapter. Reads run in a background thread with automatic reconnection and a latency indicator. |
 
 If the standard is not installed in the controller, the tool says so clearly and still shows the scanner state instead of failing. If the installed standard is newer than the tool supports, it warns you.
@@ -97,11 +104,31 @@ Click a node to see the cause and the recommended actions, how long the fault ha
 
 ![Node detail with probable cause and recommended action](docs/images/detail-noeud-dark.png)
 
+### See the whole network
+
+All 64 DeviceNet addresses at a glance. Here a network outage takes down nodes 12 to 19 at the same time (simulated data).
+
+![Network map with nodes 12 to 19 in fault](docs/images/reseau-dark.png)
+
+### Fix suggestions
+
+When many nodes drop together, the tool points to a common cause and lists what to check, in order.
+
+![Diagnostic tab with suggested leads](docs/images/diagnostic-dark.png)
+
 ### The journal of the last 20 faults
 
 Newest first, with appearance and disappearance times and the duration of each fault. The active fault is highlighted.
 
 ![Fault journal, dark theme](docs/images/journal-dark.png)
+
+### What changed while you were connected
+
+![Session tab listing live events](docs/images/session-dark.png)
+
+### Per-client settings, remembered automatically
+
+![Client settings window](docs/images/reglages-dark.png)
 
 ### Scanner status and the code dictionary
 
@@ -132,7 +159,7 @@ The routine detects the rising and falling edge of each node's failure bit, coun
 
 | Access | How to use it |
 | --- | --- |
-| **EtherNet/IP** | Default. Enter the controller's IP address. For a quick service call, a direct Ethernet cable and a fixed IP on your laptop is enough. |
+| **EtherNet/IP** | Default. Enter the controller's IP address in **Client settings…**. For a quick service call, a direct Ethernet cable and a fixed IP on your laptop is enough. |
 | **Serial DF1** | For controllers without Ethernet. RS-232 port of the CPU, optionally through a USB-serial adapter (`--serial COM3`). Same tags, slower cycle. [Serial guide](docs/STANDARD.md#4-branchement-du-portable-à-lautomate). |
 | **CPU USB port** | Not supported: it is not a COM port and uses Rockwell's own USB driver. |
 | **Demo** | `--demo`: simulated data with a node in fault, past events and varied counters. |
@@ -153,7 +180,7 @@ The safe path is the **UDT L5X + tag CSV + pasted routine**. A complete L5X prog
 
 The interface and the detailed guides are in French; this page is also [available in French](README.fr.md).
 
-- **Install and configure:** [PLC standard guide](docs/STANDARD.md), [example config (EtherNet/IP)](config/exemple_client.json), [example config (serial)](config/exemple_serie.json).
+- **Install and configure:** [PLC standard guide](docs/STANDARD.md). Optional settings files to import or export: [EtherNet/IP example](config/exemple_client.json), [serial example](config/exemple_serie.json).
 - **Develop and contribute:** [contribution guide](CONTRIBUTING.md); run the tests with `python -m pytest -q` (on Linux without a display: `xvfb-run -a python -m pytest -q`).
 - **Follow the project:** [changelog](CHANGELOG.md), [releases](https://github.com/Installation-04/DNETTOOL/releases), [issue tracker](https://github.com/Installation-04/DNETTOOL/issues) and [security policy](SECURITY.md).
 
