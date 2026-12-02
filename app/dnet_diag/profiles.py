@@ -1,20 +1,26 @@
-"""Profils clients mémorisés automatiquement par l'application (aucun fichier à gérer pour l'utilisateur).
+"""Clients, dossiers et sites mémorisés automatiquement par l'application (aucun fichier à gérer).
 
-Les réglages de chaque client (adresse, noms des noeuds, etc.) sont gardés dans le dossier de données de
-l'utilisateur: %APPDATA%\\DNET Diag sous Windows, ~/.config/dnet-diag ailleurs.
+Organisation en arborescence: des **dossiers** (et sous-dossiers à volonté) qui contiennent des **sites**.
+Un site = un automate avec ses réglages (connexion, noms et descriptions des noeuds, notes), son historique de
+notes d'intervention et ses visites enregistrées.
+
+Tout est gardé dans le dossier de données de l'utilisateur: %APPDATA%\\DNET Diag sous Windows, ~/.config/dnet-diag
+ailleurs.
 """
 from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
+import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 from .config import Config, config_from_dict, config_to_dict
 
 NO_NAME = "Sans nom"
+VERSION = 2
 
 
 def app_data_dir() -> Path:
@@ -25,23 +31,48 @@ def app_data_dir() -> Path:
     return base / "dnet-diag"
 
 
+def site_label(cfg: Config) -> str:
+    """Nom affiché d'un site dans l'arborescence: « client — site » (ou ce qui est renseigné)."""
+    label = " — ".join(x for x in (cfg.client.strip(), cfg.site.strip()) if x)
+    return label or NO_NAME
+
+
+def _now() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
 class ProfileStore:
-    """Liste de profils clients + dernier profil utilisé. Écriture atomique; un fichier illisible est ignoré."""
+    """Arborescence dossiers/sites. Écriture atomique; un fichier illisible est ignoré."""
 
     def __init__(self, directory: Optional[Path] = None):
         self.dir = Path(directory) if directory else app_data_dir()
         self.path = self.dir / "profils.json"
-        self._data = {"version": 1, "last": "", "profils": {}}
+        self._data = {"version": VERSION, "last": "", "items": {}}
         self._load()
 
-    # -- lecture / écriture -------------------------------------------------------------
+    # ---------------------------------------------------------------- lecture / écriture
     def _load(self):
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(d, dict) and isinstance(d.get("profils"), dict):
-                self._data = {"version": 1, "last": str(d.get("last", "")), "profils": d["profils"]}
         except (OSError, ValueError):
-            pass
+            return
+        if not isinstance(d, dict):
+            return
+        if isinstance(d.get("items"), dict):
+            self._data = {"version": VERSION, "last": str(d.get("last", "")), "items": d["items"]}
+        elif isinstance(d.get("profils"), dict):                # ancien format (version 1): une liste de clients
+            last_name = str(d.get("last", ""))
+            for name, cfg in d["profils"].items():
+                iid = self._new_id()
+                self._data["items"][iid] = {"id": iid, "type": "site", "name": str(name), "parent": None,
+                                            "config": cfg, "created": _now(), "interventions": [], "snapshots": []}
+                if name == last_name:
+                    self._data["last"] = iid
+            if d["profils"]:
+                try:
+                    self._write()
+                except OSError:
+                    pass
 
     def _write(self):
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -54,44 +85,257 @@ class ProfileStore:
             if os.path.exists(tmp):
                 os.unlink(tmp)
 
-    # -- API ----------------------------------------------------------------------------
     @staticmethod
-    def key_for(cfg: Config) -> str:
-        return cfg.client.strip() or NO_NAME
+    def _new_id() -> str:
+        return uuid.uuid4().hex[:10]
 
-    def names(self) -> list:
-        return sorted(self._data["profils"], key=str.lower)
+    @property
+    def items(self) -> dict:
+        return self._data["items"]
 
-    def get(self, name: str) -> Optional[Config]:
-        d = self._data["profils"].get(name)
-        if d is None:
+    # --------------------------------------------------------------------- arborescence
+    def get_item(self, iid: str) -> Optional[dict]:
+        return self.items.get(iid)
+
+    def is_folder(self, iid: Optional[str]) -> bool:
+        it = self.items.get(iid) if iid else None
+        return bool(it and it["type"] == "folder")
+
+    def children(self, parent: Optional[str]) -> list:
+        """Contenu d'un dossier (None = racine): dossiers d'abord, puis sites, par nom."""
+        kids = [it for it in self.items.values() if it.get("parent") == parent]
+        return sorted(kids, key=lambda it: (it["type"] != "folder", it["name"].lower()))
+
+    def path_names(self, iid: str) -> list:
+        out, seen = [], set()
+        while iid and iid in self.items and iid not in seen:
+            seen.add(iid)
+            out.append(self.items[iid]["name"])
+            iid = self.items[iid].get("parent")
+        return list(reversed(out))
+
+    def breadcrumb(self, iid: str) -> str:
+        """Chemin lisible: « Dossier / Sous-dossier / Site »."""
+        return " / ".join(self.path_names(iid))
+
+    def site_ids(self) -> list:
+        return [i for i, it in self.items.items() if it["type"] == "site"]
+
+    def _check_parent(self, parent: Optional[str]):
+        if parent is not None and not self.is_folder(parent):
+            raise ValueError("Le dossier de destination n'existe pas")
+
+    def _sibling_names(self, parent, exclude=None) -> set:
+        return {it["name"].lower() for i, it in self.items.items() if it.get("parent") == parent and i != exclude}
+
+    def create_folder(self, name: str, parent: Optional[str] = None) -> str:
+        name = name.strip()
+        if not name:
+            raise ValueError("Donne un nom au dossier")
+        self._check_parent(parent)
+        if name.lower() in self._sibling_names(parent):
+            raise ValueError(f"Il y a déjà « {name} » à cet endroit")
+        iid = self._new_id()
+        self.items[iid] = {"id": iid, "type": "folder", "name": name, "parent": parent, "created": _now()}
+        self._write()
+        return iid
+
+    def create_site(self, cfg: Config, parent: Optional[str] = None) -> str:
+        self._check_parent(parent)
+        iid = self._new_id()
+        self.items[iid] = {"id": iid, "type": "site", "name": site_label(cfg), "parent": parent,
+                           "config": config_to_dict(cfg), "created": _now(), "interventions": [], "snapshots": []}
+        self._data["last"] = iid
+        self._write()
+        return iid
+
+    def save_site(self, iid: str, cfg: Config):
+        """Met à jour les réglages d'un site (et son nom affiché)."""
+        it = self.items.get(iid)
+        if not it or it["type"] != "site":
+            raise KeyError(iid)
+        it["config"] = config_to_dict(cfg)
+        it["name"] = site_label(cfg)
+        self._data["last"] = iid
+        self._write()
+
+    def site_config(self, iid: Optional[str]) -> Optional[Config]:
+        it = self.items.get(iid) if iid else None
+        if not it or it["type"] != "site":
             return None
         try:
-            return config_from_dict(d)
-        except (ValueError, TypeError):
+            return config_from_dict(it["config"])
+        except (ValueError, TypeError, KeyError):
             return None
 
-    def last(self) -> Optional[Config]:
-        name = self._data.get("last", "")
-        return self.get(name) if name else None
-
-    def save(self, cfg: Config, replace: Optional[str] = None) -> str:
-        """Enregistre cfg sous le nom de son client. `replace`: ancien nom à retirer (client renommé)."""
-        name = self.key_for(cfg)
-        if replace and replace != name:
-            self._data["profils"].pop(replace, None)
-        self._data["profils"][name] = config_to_dict(cfg)
-        self._data["last"] = name
+    def rename_folder(self, iid: str, name: str):
+        it = self.items.get(iid)
+        name = name.strip()
+        if not it or it["type"] != "folder":
+            raise KeyError(iid)
+        if not name:
+            raise ValueError("Donne un nom au dossier")
+        if name.lower() in self._sibling_names(it.get("parent"), exclude=iid):
+            raise ValueError(f"Il y a déjà « {name} » à cet endroit")
+        it["name"] = name
         self._write()
-        return name
 
-    def delete(self, name: str):
-        self._data["profils"].pop(name, None)
-        if self._data.get("last") == name:
+    def descendants(self, iid: str) -> set:
+        out, stack = set(), [iid]
+        while stack:
+            cur = stack.pop()
+            for it in self.items.values():
+                if it.get("parent") == cur and it["id"] not in out:
+                    out.add(it["id"])
+                    stack.append(it["id"])
+        return out
+
+    def move(self, iid: str, new_parent: Optional[str]):
+        it = self.items.get(iid)
+        if not it:
+            raise KeyError(iid)
+        self._check_parent(new_parent)
+        if new_parent == iid or (new_parent and new_parent in self.descendants(iid)):
+            raise ValueError("Impossible de déplacer un dossier dans lui-même")
+        if it["type"] == "folder" and it["name"].lower() in self._sibling_names(new_parent, exclude=iid):
+            raise ValueError(f"Il y a déjà « {it['name']} » dans ce dossier")
+        it["parent"] = new_parent
+        self._write()
+
+    def delete(self, iid: str) -> int:
+        """Supprime l'élément et tout ce qu'il contient. Retourne le nombre d'éléments supprimés."""
+        if iid not in self.items:
+            return 0
+        gone = {iid} | self.descendants(iid)
+        for g in gone:
+            self.items.pop(g, None)
+        if self._data.get("last") in gone:
             self._data["last"] = ""
         self._write()
+        return len(gone)
 
-    def set_last(self, name: str):
-        if name in self._data["profils"] and self._data.get("last") != name:
-            self._data["last"] = name
+    def search(self, text: str) -> list:
+        t = text.strip().lower()
+        if not t:
+            return []
+        out = []
+        for iid, it in self.items.items():
+            hay = " ".join(self.path_names(iid))
+            if it["type"] == "site":
+                c = it.get("config", {})
+                hay += " " + " ".join(str(c.get(k, "")) for k in ("client", "site", "plc_ip", "serial_port", "notes"))
+                hay += " " + " ".join(list(c.get("noeuds", {}).values()) + list(c.get("noeuds_desc", {}).values()))
+            if t in hay.lower():
+                out.append(iid)
+        return out
+
+    # ------------------------------------------------------------------- dernier site
+    def last(self) -> Optional[str]:
+        iid = self._data.get("last", "")
+        return iid if iid in self.items and self.items[iid]["type"] == "site" else None
+
+    def last_config(self) -> Optional[Config]:
+        return self.site_config(self.last())
+
+    def set_last(self, iid: str):
+        if iid in self.items and self._data.get("last") != iid:
+            self._data["last"] = iid
             self._write()
+
+    # -------------------------------------------------- historique: notes et visites
+    def interventions(self, iid: str) -> list:
+        return list(self.items.get(iid, {}).get("interventions", []))
+
+    def add_intervention(self, iid: str, text: str, when: Optional[str] = None) -> dict:
+        it = self.items.get(iid)
+        if not it or it["type"] != "site":
+            raise KeyError(iid)
+        text = text.strip()
+        if not text:
+            raise ValueError("La note est vide")
+        entry = {"when": when or _now(), "text": text}
+        it.setdefault("interventions", []).append(entry)
+        self._write()
+        return entry
+
+    def delete_intervention(self, iid: str, index: int):
+        lst = self.items[iid].get("interventions", [])
+        if 0 <= index < len(lst):
+            lst.pop(index)
+            self._write()
+
+    def snapshots(self, iid: str) -> list:
+        return list(self.items.get(iid, {}).get("snapshots", []))
+
+    def add_snapshot(self, iid: str, snap: dict):
+        it = self.items.get(iid)
+        if not it or it["type"] != "site":
+            raise KeyError(iid)
+        it.setdefault("snapshots", []).append(snap)
+        del it["snapshots"][:-100]                       # on garde les 100 dernières visites
+        self._write()
+
+    def delete_snapshot(self, iid: str, index: int):
+        lst = self.items[iid].get("snapshots", [])
+        if 0 <= index < len(lst):
+            lst.pop(index)
+            self._write()
+
+    def last_snapshot(self, iid: Optional[str]) -> Optional[dict]:
+        snaps = self.snapshots(iid) if iid else []
+        return snaps[-1] if snaps else None
+
+    # ------------------------------------------------- sauvegardes automatiques (une par jour)
+    @property
+    def backups_dir(self) -> Path:
+        return self.dir / "sauvegardes"
+
+    def list_backups(self) -> list:
+        """Sauvegardes automatiques, de la plus récente à la plus ancienne."""
+        if not self.backups_dir.is_dir():
+            return []
+        return sorted(self.backups_dir.glob("profils-*.json"), reverse=True)
+
+    def auto_backup(self, keep: int = 14, today: Optional[datetime] = None) -> Optional[Path]:
+        """Copie la base dans « sauvegardes/ » au plus une fois par jour; garde les `keep` dernières.
+        Retourne le fichier créé, ou None (rien à sauvegarder, déjà fait aujourd'hui ou erreur)."""
+        if not self.items or not self.path.is_file():
+            return None
+        day = (today or datetime.now()).strftime("%Y%m%d")
+        target = self.backups_dir / f"profils-{day}.json"
+        try:
+            if target.exists():
+                return None
+            self.backups_dir.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(self.path.read_bytes())
+            for old in self.list_backups()[keep:]:
+                old.unlink(missing_ok=True)
+        except OSError:
+            return None
+        return target
+
+    # ---------------------------------------------------------- sauvegarde complète
+    def export_all(self, path) -> int:
+        """Copie de toute la base (clients, dossiers, historiques) vers un fichier .json."""
+        Path(path).write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+        return len(self.site_ids())
+
+    def import_all(self, path) -> int:
+        """Ajoute le contenu d'une sauvegarde dans un nouveau dossier « Restauré le … » (rien n'est écrasé)."""
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(d, dict) or not isinstance(d.get("items"), dict):
+            raise ValueError("Ce fichier n'est pas une sauvegarde de DNET Diag")
+        mapping = {old: self._new_id() for old in d["items"]}
+        root = self.create_folder(f"Restauré le {datetime.now():%Y-%m-%d %H:%M}")
+        n = 0
+        for old, it in d["items"].items():
+            if not isinstance(it, dict) or it.get("type") not in ("folder", "site"):
+                continue
+            new = dict(it)
+            new["id"] = mapping[old]
+            parent = it.get("parent")
+            new["parent"] = mapping.get(parent) if parent in mapping else root
+            self.items[new["id"]] = new
+            n += it["type"] == "site"
+        self._write()
+        return n

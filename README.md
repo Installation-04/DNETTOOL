@@ -83,9 +83,11 @@ DNET_Diag.exe --theme light                           # light theme (dark by def
 | **See the whole network** | An 8×8 **map** of all 64 addresses colored by state (fault, warning, OK, absent, scanner); click a cell for the details. |
 | **Catch what the journal misses** | A **Session** tab that notes every change while you are connected (node falls, comes back, code changes, scanner mode changes, link lost), with an optional **sound alert**. Useful when the PLC clock is wrong. |
 | **Spot the troublemakers** | A **Statistics** tab ranking nodes by fault count, with average and total duration. |
-| **Work for many clients** | A client menu: each client's address, node names and settings are **remembered automatically**. Rename nodes right from the node details. |
+| **Organize clients and sites** | A **Clients and sites** panel with **folders and sub-folders**, a search box and move/rename/delete. Each site keeps its connection settings, **node names and descriptions** (equipment, notes), **site notes**, and its own history. Nothing to save by hand: everything is remembered automatically. |
+| **Keep a history** | A **History** tab with dated intervention notes and saved **visits** (a snapshot of the network and counters). The Statistics tab then shows the change since your last visit. |
+| **Back up and restore** | A copy of everything is made **automatically every day** (last 14 kept); **Back up all…** and **Restore…** move it to another PC. A restore never overwrites anything: it goes into a new folder. |
 | **Write the report** | CSV of the journal and counters, PDF report, and a **Copy summary** button that puts a short text in the clipboard for your intervention report. |
-| **Stay safe** | **Read-only** by default. The only write is the counters reset, disabled until you tick *Allow counters reset* in the client settings, and confirmed on screen. |
+| **Reset the counters** | **Reset counters** is available by default and always asks for confirmation on screen. It is the only thing the tool ever writes (`DNET_ResetCmd`), and it can be switched off per site in the client settings to keep the tool strictly read-only. |
 | **Work anywhere** | EtherNet/IP (CompactLogix: IP only; ControlLogix: IP and slot) or serial DF1 over RS-232 or a USB-serial adapter. Reads run in a background thread with automatic reconnection and a latency indicator. |
 
 If the standard is not installed in the controller, the tool says so clearly and still shows the scanner state instead of failing. If the installed standard is newer than the tool supports, it warns you.
@@ -126,7 +128,19 @@ Newest first, with appearance and disappearance times and the duration of each f
 
 ![Session tab listing live events](docs/images/session-dark.png)
 
-### Per-client settings, remembered automatically
+### Folders, sites and node descriptions
+
+Clients and sites in folders and sub-folders on the left, with an equipment column filled in from the node descriptions. Everything is remembered automatically.
+
+![Clients and sites panel with folders, and the equipment column](docs/images/noeuds-dark.png)
+
+### History of the site
+
+Dated notes and saved visits for each site.
+
+![History tab with notes and a saved visit](docs/images/historique-dark.png)
+
+### Per-site settings, remembered automatically
 
 ![Client settings window](docs/images/reglages-dark.png)
 

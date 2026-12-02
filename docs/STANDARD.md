@@ -61,9 +61,14 @@ Aucun fichier à créer ni à copier. Dans l'outil, clique sur **Réglages du cl
 - **Scanner**: le même chemin que `--scanner` à l'étape 1 (`Local:1`, `SDN_Remote`…).
 - **Programme**: vide si les tags sont au scope contrôleur; sinon le nom du programme (ex. `MainProgram`), le même que `--program` avec `--tag-scope program`.
 - **Noeuds à afficher** (ex. `3, 16, 20-24`; vide = automatique: statut ≠ 0, fautes comptées ou au journal) et **noms des noeuds** (un par ligne: `16 = VFD convoyeur 2`). Un noeud se renomme aussi depuis son détail.
-- **Autoriser le reset des compteurs**: désactivé par défaut, l'outil est alors en lecture seule. Le bouton *Reset compteurs* (seule écriture: `DNET_ResetCmd = 1`) demande toujours une confirmation.
+- **Autoriser le reset des compteurs**: coché par défaut. Le bouton *Reset compteurs* (seule écriture de l'outil: `DNET_ResetCmd = 1`) demande toujours une confirmation. Décocher pour garder l'outil strictement en lecture seule chez ce client.
+- **Notes du site** et **descriptions des noeuds** (`16 = VFD convoyeur 2 | PowerFlex 525, moteur 5 HP`): texte libre, affiché dans la colonne *Équipement*, le détail du noeud et le rapport PDF.
 
-**Appliquer** enregistre tout: l'application **mémorise chaque client automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Diag`) et le menu **Client** en haut permet de passer de l'un à l'autre. À l'ouverture, le dernier client revient tout seul.
+**Appliquer** enregistre tout: l'application **mémorise chaque site automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Diag`) et le panneau **☰ Clients** à gauche range les sites dans des **dossiers et sous-dossiers** (créer, renommer, déplacer, supprimer, chercher). À l'ouverture, le dernier site revient tout seul.
+
+L'onglet **Historique** garde des notes d'intervention datées et des **visites** (photo du réseau et des compteurs); l'onglet *Statistiques* montre l'écart depuis la dernière visite.
+
+**Sauvegardes**: une copie de tout est faite automatiquement chaque jour (14 jours gardés, dans `sauvegardes\` à côté des données; bouton *Sauvegardes automatiques (dossier)*). *Sauvegarder tout…* crée un fichier à emporter, *Restaurer…* le relit dans un nouveau dossier « Restauré le … » sans rien écraser.
 
 Pour transférer les réglages d'un client sur un autre poste: *Réglages du client… → Exporter…* puis, sur l'autre poste, *Importer…* (fichier `.json`, voir `config/exemple_client.json` et `config/exemple_serie.json`). En ligne de commande, `--config fichier.json` démarre à partir d'un tel fichier (usage avancé).
 
@@ -85,7 +90,7 @@ Particularités du mode série:
 
 - L'outil lit les mêmes tags (CIP encapsulé dans PCCC 0Bh, lecture symbolique). Rien à changer dans le standard côté automate: la version 1 suffit.
 - C'est plus lent: environ 20 requêtes par cycle. À 19200 bauds, compter 1 à 3 s par cycle (mettre l'intervalle de lecture à 2000 ms ou plus). Le journal n'est relu que si quelque chose change (index, compteurs, état des noeuds) ou aux 30 s.
-- L'écriture du *Reset compteurs* fonctionne comme en Ethernet (autorisation à cocher dans les réglages).
+- L'écriture du *Reset compteurs* fonctionne comme en Ethernet.
 - Si l'outil affiche « Pas de réponse de la CPU »: vérifier le câble (RS-232 croisé/droit selon le câble), le baud rate, la parité, BCC/CRC, et que ce canal série n'est pas utilisé par un autre logiciel (RSLinx, Studio 5000 connectés en même temps sur le même COM).
 - Les réponses fragmentées de DF1 ne sont pas supportées: les tableaux sont lus par blocs de 32 éléments (réponses sous la limite de 244 octets).
 
@@ -124,4 +129,4 @@ Ces points ont déjà causé des erreurs de vérification; la routine de référ
 | Connexion refusée | IP, `cpu_slot` (null pour CompactLogix, slot pour ControlLogix), switch ou pare-feu entre le poste et l'automate |
 | Heures « 1998-01-01 … (?) » et durée « heure ? » | L'horloge de l'automate n'était pas réglée quand la faute est apparue (date par défaut au démarrage). Régler l'horloge (Controller Properties > Date/Time > *Set Date and Time from Computer*). Les événements déjà inscrits gardent leur heure fausse: elle ne sera corrigée que par une nouvelle faute du même noeud |
 | Toutes les heures à « — » | Horloge de l'automate non réglée, ou routine pas appelée |
-| Bouton *Reset compteurs* grisé | « Autoriser le reset des compteurs » n'est pas coché dans *Réglages du client…* |
+| Bouton *Reset compteurs* grisé | Pas connecté, ou « Autoriser le reset des compteurs » décoché pour ce site dans *Réglages du client…* |

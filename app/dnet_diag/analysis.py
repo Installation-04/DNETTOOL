@@ -281,3 +281,44 @@ def bar(value: int, maximum: int, width: int = 20) -> str:
     if not maximum or value <= 0:
         return ""
     return "█" * max(1, round(width * value / maximum))
+
+
+# ------------------------------------------------------------- visites (historique du site)
+def make_snapshot(vm: ViewModel, note: str = "", pc_now: Optional[datetime] = None) -> dict:
+    """Photo de l'état du réseau à enregistrer dans l'historique du site (une « visite »)."""
+    from .decoders import format_dt
+    now = pc_now or datetime.now()
+    return {
+        "when": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "plc_time": format_dt(vm.plc_now) if vm.plc_now else None,
+        "any_fault": bool(vm.any_fault) or bool(vm.faulted),
+        "scanner": vm.scanner_label,
+        "faulted": [{"mac": r.mac, "code": r.code, "nom": r.nom} for r in vm.faulted],
+        "counts": {str(i): int(c) for i, c in enumerate((vm.snap.counts or [])[:NODE_COUNT]) if int(c) > 0},
+        "note": note.strip(),
+    }
+
+
+def delta_since(vm: ViewModel, snap: Optional[dict]) -> dict:
+    """Fautes supplémentaires par noeud depuis la visite enregistrée (MAC -> écart, seulement ≠ 0)."""
+    if not snap:
+        return {}
+    old = {int(k): int(v) for k, v in snap.get("counts", {}).items()}
+    out = {}
+    for i, c in enumerate((vm.snap.counts or [])[:NODE_COUNT]):
+        d = int(c) - old.get(i, 0)
+        if d != 0:
+            out[i] = d
+    return out
+
+
+def describe_snapshot(snap: dict) -> str:
+    """Résumé d'une visite pour la liste de l'historique."""
+    f = snap.get("faulted", [])
+    state = (f"{len(f)} noeud{'s' if len(f) > 1 else ''} en défaut" if f
+             else ("défaut DeviceNet" if snap.get("any_fault") else "réseau OK"))
+    total = sum(int(v) for v in snap.get("counts", {}).values())
+    txt = f"{state}; scanner {snap.get('scanner', '?')}; {total} faute{'s' if total > 1 else ''} comptée{'s' if total > 1 else ''}"
+    if snap.get("note"):
+        txt += f" — {snap['note']}"
+    return txt

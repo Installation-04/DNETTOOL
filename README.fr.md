@@ -83,9 +83,11 @@ DNET_Diag.exe --theme light                           # thème clair (sombre par
 | **Voir tout le réseau** | Une **carte** 8×8 des 64 adresses colorées selon l’état (défaut, avertissement, OK, absent, scanner); un clic sur une case donne le détail. |
 | **Attraper ce que le journal rate** | Un onglet **Session** qui note tout changement pendant ta connexion (noeud qui tombe, qui revient, code qui change, mode du scanner, lien perdu), avec une **alerte sonore** facultative. Utile quand l’horloge de l’automate est fausse. |
 | **Repérer les fautifs** | Un onglet **Statistiques** qui classe les noeuds par nombre de fautes, avec durée moyenne et totale. |
-| **Travailler pour plusieurs clients** | Un menu des clients : l’adresse, les noms des noeuds et les réglages de chacun sont **mémorisés automatiquement**. Renomme un noeud directement depuis son détail. |
+| **Organiser clients et sites** | Un panneau **Clients et sites** avec **dossiers et sous-dossiers**, une recherche, et déplacer / renommer / supprimer. Chaque site garde ses réglages de connexion, les **noms et descriptions des noeuds** (équipement, notes), des **notes sur le site** et son propre historique. Rien à enregistrer à la main : tout est mémorisé automatiquement. |
+| **Garder un historique** | Un onglet **Historique** avec des notes d’intervention datées et des **visites** enregistrées (une photo du réseau et des compteurs). L’onglet Statistiques montre ensuite l’écart depuis ta dernière visite. |
+| **Sauvegarder et restaurer** | Une copie de tout est faite **automatiquement chaque jour** (les 14 dernières sont gardées); **Sauvegarder tout…** et **Restaurer…** déplacent tout sur un autre poste. Une restauration n’écrase jamais rien : elle va dans un nouveau dossier. |
 | **Rédiger le rapport** | CSV du journal et des compteurs, rapport PDF et un bouton **Copier résumé** qui met un texte court dans le presse-papiers pour ton rapport d’intervention. |
-| **Travailler en sécurité** | En **lecture seule** par défaut. La seule écriture est la remise à zéro des compteurs, désactivée tant que tu ne coches pas « Autoriser le reset des compteurs » dans les réglages du client, et confirmée à l’écran. |
+| **Remettre les compteurs à zéro** | **Reset compteurs** est disponible par défaut et demande toujours une confirmation à l’écran. C’est la seule écriture de l’outil (`DNET_ResetCmd`); on peut la désactiver par site dans les réglages du client pour garder l’outil strictement en lecture seule. |
 | **Travailler partout** | EtherNet/IP (CompactLogix : IP seule; ControlLogix : IP et slot) ou DF1 série par RS-232 ou adaptateur USB-série. La lecture se fait dans un thread séparé, avec reconnexion automatique et indicateur de latence. |
 
 Si le standard n’est pas installé dans l’automate, l’outil le dit clairement et affiche quand même l’état du scanner au lieu de planter. Si le standard installé est plus récent que ce que l’outil supporte, il avertit.
@@ -126,7 +128,19 @@ De la plus récente à la plus ancienne, avec les heures d’apparition et de di
 
 ![Onglet Session avec les événements en direct](docs/images/session-dark.png)
 
-### Réglages par client, mémorisés automatiquement
+### Dossiers, sites et descriptions de noeuds
+
+Les clients et les sites en dossiers et sous-dossiers à gauche, avec une colonne « Équipement » tirée des descriptions de noeuds. Tout est mémorisé automatiquement.
+
+![Panneau Clients et sites avec dossiers, et colonne Équipement](docs/images/noeuds-dark.png)
+
+### Historique du site
+
+Des notes datées et des visites enregistrées pour chaque site.
+
+![Onglet Historique avec des notes et une visite enregistrée](docs/images/historique-dark.png)
+
+### Réglages par site, mémorisés automatiquement
 
 ![Fenêtre des réglages du client](docs/images/reglages-dark.png)
 

@@ -37,7 +37,7 @@ class ViewModel:
 def build_view(snap: Snapshot, cfg: Config, book: CodeBook) -> ViewModel:
     now = plc_now(snap)
     events = decode_journal(snap.log, snap.log_idx, now)
-    rows = build_node_rows(snap, cfg.noeuds, cfg.noeuds_scan_list, book, events)
+    rows = build_node_rows(snap, cfg.noeuds, cfg.noeuds_scan_list, book, events, cfg.noeuds_desc)
     skey, slabel = scanner_state(snap)
     vm = ViewModel(snap, cfg, book, now, events, rows, derive_any_fault(snap), skey, slabel)
 

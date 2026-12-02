@@ -79,7 +79,7 @@ def test_tag_names():
     assert c.scanner_tag("I.Fault") == "Local:1:I.Fault"      # tag de module: toujours scope contrôleur
 
 
-@pytest.mark.parametrize("val,expected", [(True, True), (False, False), ("true", False), (1, False), (None, False)])
+@pytest.mark.parametrize("val,expected", [(True, True), (False, False), ("true", False), (1, False), (None, True)])
 def test_write_enabled_strict(tmp_path, val, expected):
     import json
     p = tmp_path / "c.json"
@@ -93,7 +93,7 @@ def test_write_enabled_strict(tmp_path, val, expected):
 def test_example_config_loads():
     from pathlib import Path
     cfg = load_config(Path(__file__).resolve().parents[2] / "config" / "exemple_client.json")
-    assert cfg.write_enabled is False and cfg.noeuds_scan_list == [3, 16]
+    assert cfg.write_enabled is True and cfg.noeuds_scan_list == [3, 16]
 
 
 # --------------------------------------------------------------- config série
@@ -101,7 +101,7 @@ def test_serial_example_config():
     from pathlib import Path
     cfg = load_config(Path(__file__).resolve().parents[2] / "config" / "exemple_serie.json")
     assert cfg.is_serial and cfg.serial_port == "COM3" and cfg.baud == 19200
-    assert cfg.parity == "N" and cfg.df1_crc is False and cfg.write_enabled is False
+    assert cfg.parity == "N" and cfg.df1_crc is False and cfg.write_enabled is True
 
 
 def test_ethernet_is_default_and_bad_comm_rejected(tmp_path):
@@ -176,3 +176,7 @@ def test_summary_and_pdf_include_hints(tmp_path, book):
     tr = SessionTracker()
     tr.update(vm)
     assert session_csv(tmp_path / "s.csv", tr.events) == 1
+
+
+def test_counters_reset_is_available_by_default():
+    assert Config().write_enabled is True

@@ -172,3 +172,23 @@ def test_node_stats(book):
 
 def test_bar():
     assert bar(5, 10, 20) == "█" * 10 and bar(0, 10) == "" and bar(1, 1000, 20) == "█"
+
+
+# --------------------------------------------------------------- visites enregistrées
+def test_snapshot_delta_and_description(book):
+    from dnet_diag.analysis import delta_since, describe_snapshot, make_snapshot
+    cfg = demo_config()
+    s = DemoSource(cfg).read()
+    vm = build_view(s, cfg, book)
+    snap = make_snapshot(vm, "  Arrivé sur place  ", PC)
+    assert snap["when"] == "2026-12-02 10:32:00" and snap["faulted"] == [{"mac": 16, "code": 78, "nom": "VFD convoyeur 2"}]
+    assert snap["counts"]["16"] == 7 and "12" not in snap["counts"] and snap["note"] == "Arrivé sur place"
+    assert delta_since(vm, snap) == {}
+    s2 = DemoSource(cfg).read()
+    s2.counts[16] = 10
+    s2.counts[12] = 2
+    s2.counts[3] = 0                                                  # remis à zéro depuis la visite
+    assert delta_since(build_view(s2, cfg, book), snap) == {16: 3, 12: 2, 3: -2}
+    assert delta_since(vm, None) == {}
+    d = describe_snapshot(snap)
+    assert "1 noeud en défaut" in d and "13 fautes comptées" in d and "Arrivé sur place" in d
