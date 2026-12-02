@@ -106,6 +106,20 @@ def test_standard_not_installed(book):
     assert vm.events == []
 
 
+def test_only_version_tag_missing_is_not_reported_as_not_installed(book):
+    """Cas vu sur un vrai automate: tous les tags du standard sont là sauf DNET_StdVersion."""
+    cfg = Config(plc_ip="1.2.3.4", noeuds_scan_list=[16])
+    vals = full_values(cfg)
+    del vals[cfg.tag("DNET_StdVersion")]
+    snap = source(cfg, FakePLC(vals)).read()
+    vm = build_view(snap, cfg, book)
+    assert snap.std_version is None and snap.standard_installed
+    assert vm.core_missing == [] and vm.standard_ok
+    texts = " ".join(t for _, t in vm.notices)
+    assert "non installé" not in texts and "DNET_StdVersion est absent" in texts
+    assert vm.faulted and vm.events                       # journal et noeuds toujours affichés
+
+
 def test_newer_standard_warns(book):
     cfg = Config(plc_ip="1.2.3.4")
     vals = full_values(cfg)
