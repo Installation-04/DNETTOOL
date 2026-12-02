@@ -121,3 +121,58 @@ def test_serial_port_open_failure_is_connection_error():
     from dnet_diag.df1 import Df1Driver
     with pytest.raises(ConnectionError, match="Impossible d'ouvrir"):
         Df1Driver("/dev/ttyINEXISTANT").open()
+
+
+# ------------------------------------------- saisie client / noeuds depuis l'interface
+def test_parse_node_names():
+    from dnet_diag.config import parse_node_names
+    assert parse_node_names("16 = VFD convoyeur 2\n3: Station I/O A\n# note\n\n12 Îlot de valves\n20 =") == {
+        "16": "VFD convoyeur 2", "3": "Station I/O A", "12": "Îlot de valves"}
+    for bad in ("VFD sans numéro", "64 = trop grand"):
+        with pytest.raises(ValueError):
+            parse_node_names(bad)
+
+
+def test_parse_scan_list_and_format():
+    from dnet_diag.config import format_scan_list, parse_scan_list
+    assert parse_scan_list("3, 16, 20-22") == [3, 16, 20, 21, 22]
+    assert parse_scan_list("  ") is None and parse_scan_list("5;5 4") == [4, 5]
+    assert format_scan_list([3, 16, 20, 21, 22]) == "3, 16, 20-22" and format_scan_list(None) == ""
+    for bad in ("abc", "70", "9-3", "1-99"):
+        with pytest.raises(ValueError):
+            parse_scan_list(bad)
+
+
+def test_save_config_roundtrip_keeps_unknown_keys(tmp_path):
+    import json
+    from dnet_diag.config import save_config
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"_aide": "garder", "plc_ip": "1.1.1.1", "write_enabled": True}))
+    cfg = load_config(p)
+    cfg.client, cfg.site, cfg.noeuds, cfg.noeuds_scan_list = "ACME", "Ligne 2", {"16": "VFD"}, [3, 16]
+    save_config(cfg)
+    d = json.loads(p.read_text(encoding="utf-8"))
+    assert d["_aide"] == "garder" and d["client"] == "ACME" and d["write_enabled"] is True
+    again = load_config(p)
+    assert again.noeuds == {"16": "VFD"} and again.noeuds_scan_list == [3, 16] and again.site == "Ligne 2"
+
+
+def test_save_config_new_file_next_to_given_path(tmp_path):
+    from dnet_diag.config import save_config
+    cfg = Config(plc_ip="2.2.2.2", client="X")
+    p = save_config(cfg, tmp_path / "nouveau.json")
+    assert p.is_file() and cfg.path == p and load_config(p).client == "X"
+
+
+def test_summary_and_pdf_include_hints(tmp_path, book):
+    from dnet_diag.export import session_csv
+    from dnet_diag.analysis import SessionTracker
+    from test_analysis import real_world_snapshot
+    vm = build_view(real_world_snapshot(), Config(client="ACME"), book)
+    txt = summary_text(vm)
+    assert "Pistes:" in txt and "cause commune" in txt
+    pdf_report(tmp_path / "r.pdf", vm)
+    assert (tmp_path / "r.pdf").read_bytes().startswith(b"%PDF")
+    tr = SessionTracker()
+    tr.update(vm)
+    assert session_csv(tmp_path / "s.csv", tr.events) == 1

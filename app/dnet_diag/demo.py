@@ -19,7 +19,7 @@ def to_dint7(dt: Optional[datetime]) -> list:
 
 def demo_config() -> Config:
     return Config(
-        client="Client démo", site="Ligne 2 / Local électrique", plc_ip="demo",
+        client="Client démo", site="Ligne 2 / Local électrique", plc_ip="192.168.1.10",
         scanner="Local:1", poll_ms=1000, write_enabled=True,
         noeuds={"3": "Station I/O A", "5": "Station I/O B", "9": "Capteur laser palettiseur",
                 "12": "Îlot de valves", "16": "VFD convoyeur 2"},

@@ -52,64 +52,46 @@ Fichiers produits:
 
 `DNET_programme_complet.L5X` crée un programme (nom = `--program`) contenant les tags et la routine, avec l'UDT. Il n'a **pas été validé dans Studio 5000** (le format L5X est strict et non documenté publiquement dans le détail). L'essayer sur une copie du projet: *Logic > Import Program…* (ou clic droit sur le Task). Si l'import échoue, revenir à la voie standard ci-dessus: elle ne dépend que de l'UDT L5X, du CSV et du copier-coller.
 
-## 3. Configuration de l'outil
+## 3. Réglages du client dans l'outil
 
-Copier `config/exemple_client.json` à côté de l'exe sous le nom `config.json` (ou le choisir avec le bouton *Config…*, ou `--config chemin.json`):
+Aucun fichier à créer ni à copier. Dans l'outil, clique sur **Réglages du client…** et remplis:
 
-```json
-{
-  "client": "Nom du client",
-  "site": "Ligne / local",
-  "plc_ip": "192.168.1.10",
-  "cpu_slot": null,
-  "scanner": "Local:1",
-  "program_scope": null,
-  "poll_ms": 1000,
-  "write_enabled": false,
-  "noeuds": { "16": "VFD convoyeur 2", "3": "Station I/O A" },
-  "noeuds_scan_list": [3, 16]
-}
-```
+- **Client** et **Site / ligne** (affichés dans l'en-tête, les rapports et le résumé).
+- **Connexion**: *Ethernet* (adresse IP; **slot de la CPU** vide pour un CompactLogix, un nombre pour un ControlLogix, ex. `0`) ou *Série (RS-232)* (voir la section 4b).
+- **Scanner**: le même chemin que `--scanner` à l'étape 1 (`Local:1`, `SDN_Remote`…).
+- **Programme**: vide si les tags sont au scope contrôleur; sinon le nom du programme (ex. `MainProgram`), le même que `--program` avec `--tag-scope program`.
+- **Noeuds à afficher** (ex. `3, 16, 20-24`; vide = automatique: statut ≠ 0, fautes comptées ou au journal) et **noms des noeuds** (un par ligne: `16 = VFD convoyeur 2`). Un noeud se renomme aussi depuis son détail.
+- **Autoriser le reset des compteurs**: désactivé par défaut, l'outil est alors en lecture seule. Le bouton *Reset compteurs* (seule écriture: `DNET_ResetCmd = 1`) demande toujours une confirmation.
 
-- `cpu_slot`: `null` = IP seule (CompactLogix); un nombre = chemin `IP/slot` (ControlLogix: slot de la CPU, ex. `0`).
-- `scanner`: le même chemin que `--scanner` à l'étape 1.
-- `program_scope`: `null` si les tags sont au scope contrôleur; sinon le nom du programme (ex. `"MainProgram"`), le même que `--program` avec `--tag-scope program`.
-- `noeuds_scan_list`: noeuds à afficher. Absent: ceux dont le statut est ≠ 0, ou qui ont des fautes comptées ou au journal.
-- `comm`: `"ethernet"` (défaut) ou `"serial"` (voir section 4b: `serial_port`, `baud`, `parity`, `stop_bits`, `df1_crc`, `df1_dst`, `df1_src`).
-- `write_enabled`: doit être exactement `true` pour activer le bouton *Reset compteurs* (seule écriture de l'outil: `DNET_ResetCmd = 1`, après confirmation). Par défaut l'outil est en lecture seule.
+**Appliquer** enregistre tout: l'application **mémorise chaque client automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Diag`) et le menu **Client** en haut permet de passer de l'un à l'autre. À l'ouverture, le dernier client revient tout seul.
+
+Pour transférer les réglages d'un client sur un autre poste: *Réglages du client… → Exporter…* puis, sur l'autre poste, *Importer…* (fichier `.json`, voir `config/exemple_client.json` et `config/exemple_serie.json`). En ligne de commande, `--config fichier.json` démarre à partir d'un tel fichier (usage avancé).
 
 ## 4. Branchement du portable à l'automate
 
 ### a) Ethernet (recommandé)
 
-C'est le mode par défaut (`"comm": "ethernet"`). Dépannage rapide **sans toucher au réseau du client**: un câble Ethernet direct entre le portable et le port de la CPU (ou une switch locale), une IP fixe sur le portable dans le même sous-réseau que la CPU (ex. CPU `192.168.1.10` → portable `192.168.1.200`, masque `255.255.255.0`), et l'IP de la CPU dans `plc_ip`. Si le pare-feu Windows bloque, autoriser DNET_Diag sur le réseau privé (EtherNet/IP utilise le port TCP 44818).
+C'est le mode par défaut (`"comm": "ethernet"`). Dépannage rapide **sans toucher au réseau du client**: un câble Ethernet direct entre le portable et le port de la CPU (ou une switch locale), une IP fixe sur le portable dans le même sous-réseau que la CPU (ex. CPU `192.168.1.10` → portable `192.168.1.200`, masque `255.255.255.0`), et l'IP de la CPU dans *Réglages du client…*. Si le pare-feu Windows bloque, autoriser DNET_Diag sur le réseau privé (EtherNet/IP utilise le port TCP 44818).
 
 ### b) Liaison série DF1 (RS-232, ou USB avec un adaptateur USB-série)
 
 Pour les CPU sans port Ethernet (ex. 1769-L31 / L32C) ou quand le réseau n'est pas accessible. Le port USB de la CPU **ne fonctionne pas** (ce n'est pas un port COM, il passe par le driver USB de RSLinx): utiliser le port série RS-232 de la CPU avec un câble série (1756-CP3 ou 1747-CP3 selon le modèle) et, si le portable n'a pas de port série, un adaptateur USB-série (il apparaît comme `COMx` dans le Gestionnaire de périphériques).
 
 1. Dans Studio 5000: Controller Properties > onglet *Serial Port* (ou *System Protocol*): mode **System / DF1 Point to Point**, baud rate (ex. 19200), data bits 8, parité (None par défaut), stop bits 1, *Error Detection*: **BCC** (ou CRC), *Control Line*: No Handshake, *Embedded Responses*: Autodetect. Ces réglages doivent être **identiques** dans la config de l'outil.
-2. Config de l'outil (voir `config/exemple_serie.json`):
-
-```json
-{ "comm": "serial", "serial_port": "COM3", "baud": 19200, "parity": "N", "stop_bits": 1,
-  "df1_crc": false, "df1_dst": 1, "df1_src": 0, "poll_ms": 2000 }
-```
-
-   ou en ligne de commande: `DNET_Diag.exe --config acme.json --serial COM3 --baud 19200 --connect`. Dans l'interface, le champ du haut devient « Port série » (modifiable).
-3. `df1_crc`: `false` = BCC, `true` = CRC (comme dans la CPU). `df1_dst` / `df1_src`: adresses DF1 (en point à point la CPU les ignore normalement).
+2. Dans **Réglages du client…**, choisis *Série (RS-232)*, entre le **port** (`COM3`), le **baud rate**, la **parité** et **BCC ou CRC** (comme dans la CPU). Ou en ligne de commande: `DNET_Diag.exe --serial COM3 --baud 19200 --connect`. Dans la barre du haut, le champ devient « Port série » (modifiable). Un intervalle de 2000 ms ou plus est conseillé.
+3. Les adresses DF1 (`df1_dst` = 1, `df1_src` = 0 par défaut; la CPU les ignore normalement en point à point) ne se changent que dans un fichier de réglages exporté.
 
 Particularités du mode série:
 
 - L'outil lit les mêmes tags (CIP encapsulé dans PCCC 0Bh, lecture symbolique). Rien à changer dans le standard côté automate: la version 1 suffit.
-- C'est plus lent: environ 20 requêtes par cycle. À 19200 bauds, compter 1 à 3 s par cycle (mettre `poll_ms` à 2000 ou plus). Le journal n'est relu que si quelque chose change (index, compteurs, état des noeuds) ou aux 30 s.
-- L'écriture du *Reset compteurs* fonctionne comme en Ethernet (`write_enabled` requis).
+- C'est plus lent: environ 20 requêtes par cycle. À 19200 bauds, compter 1 à 3 s par cycle (mettre l'intervalle de lecture à 2000 ms ou plus). Le journal n'est relu que si quelque chose change (index, compteurs, état des noeuds) ou aux 30 s.
+- L'écriture du *Reset compteurs* fonctionne comme en Ethernet (autorisation à cocher dans les réglages).
 - Si l'outil affiche « Pas de réponse de la CPU »: vérifier le câble (RS-232 croisé/droit selon le câble), le baud rate, la parité, BCC/CRC, et que ce canal série n'est pas utilisé par un autre logiciel (RSLinx, Studio 5000 connectés en même temps sur le même COM).
 - Les réponses fragmentées de DF1 ne sont pas supportées: les tableaux sont lus par blocs de 32 éléments (réponses sous la limite de 244 octets).
 
 ## 5. Lancer l'outil
 
-Double-clic sur `DNET_Diag.exe` (ou `DNET_Diag.exe --config C:\clients\acme.json --connect`). Entrer l'IP, *Connecter*. Pour essayer sans automate: `DNET_Diag.exe --demo`.
+Double-clic sur `DNET_Diag.exe`. Choisir le client (ou *Réglages du client…* pour en créer un), *Connecter*. Pour essayer sans automate: `DNET_Diag.exe --demo`.
 
 Si le standard n'est pas installé, l'outil le dit clairement et affiche quand même l'état du scanner (bits de StatusRegister, codes de statut).
 
@@ -135,10 +117,11 @@ Ces points ont déjà causé des erreurs de vérification; la routine de référ
 
 | Symptôme | Cause probable |
 |---|---|
-| « Tags du scanner introuvables » | `scanner` de la config ≠ nom du module dans Studio |
+| « Tags du scanner introuvables » | Le champ *Scanner* des réglages ≠ nom du module dans Studio |
 | « Standard DNET non installé » | Tags `DNET_*` absents, ou `program_scope` mal réglé |
 | « Le tag DNET_StdVersion est absent » | Le tag de version n'a pas été créé (il n'est pas toujours importé avec le CSV): créer `DNET_StdVersion` (DINT) = 1 au même scope que les autres tags. Le reste fonctionne sans lui |
 | Pas de réponse en série | Baud/parité/BCC-CRC différents de la CPU, câble, COM utilisé par un autre logiciel (section 4b) |
 | Connexion refusée | IP, `cpu_slot` (null pour CompactLogix, slot pour ControlLogix), switch ou pare-feu entre le poste et l'automate |
+| Heures « 1998-01-01 … (?) » et durée « heure ? » | L'horloge de l'automate n'était pas réglée quand la faute est apparue (date par défaut au démarrage). Régler l'horloge (Controller Properties > Date/Time > *Set Date and Time from Computer*). Les événements déjà inscrits gardent leur heure fausse: elle ne sera corrigée que par une nouvelle faute du même noeud |
 | Toutes les heures à « — » | Horloge de l'automate non réglée, ou routine pas appelée |
-| Bouton *Reset compteurs* grisé | `write_enabled` absent ou ≠ `true` dans la config |
+| Bouton *Reset compteurs* grisé | « Autoriser le reset des compteurs » n'est pas coché dans *Réglages du client…* |

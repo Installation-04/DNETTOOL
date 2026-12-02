@@ -4,6 +4,16 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.1.0-beta.3] - 2026-12-02
+
+- Réglages dans l'interface : fenêtre **Réglages du client…** (client, site, connexion Ethernet ou série, scanner, programme, intervalle, noeuds à afficher, noms des noeuds, autorisation du reset). Aucun fichier JSON à créer : chaque client est **mémorisé automatiquement** dans le dossier de données de l'utilisateur, avec un menu pour passer d'un client à l'autre; import/export d'un fichier de réglages facultatif.
+- Noeuds : renommage depuis le détail d'un noeud, filtre « seulement les noeuds en défaut », client et site dans l'en-tête et le titre.
+- Nouveaux onglets : **Réseau** (carte des 64 adresses), **Session** (changements notés pendant la connexion, heure du PC si l'horloge de l'automate n'est pas fiable, CSV, alerte sonore facultative), **Statistiques** (fautes par noeud, durées moyenne et totale) et **Diagnostic** (pistes à vérifier : cause commune quand plusieurs noeuds tombent ensemble, codes 72 et 78, adresses consécutives, fautes intermittentes, scanner idle ou en bus-off, horloge de l'automate).
+- Horloge : avertissement quand l'horloge de l'automate diffère de celle du portable de plus de 5 minutes ou n'est pas réglée.
+- Rapports : le rapport PDF et le résumé copiable incluent les pistes de diagnostic.
+
+- Correctif : une heure d'automate antérieure à l'an 2000 (horloge non réglée au moment de la faute, ex. 1998-01-01) est marquée « (?) » et n'est plus convertie en une durée de 29 ans; l'état de faute du noeud reste affiché.
+
 ## [0.1.0-beta.2] - 2026-12-02
 
 - Correctif : si seul le tag `DNET_StdVersion` manque dans l'automate, l'outil n'affiche plus « Standard non installé » : les autres tags sont lus et affichés, avec un avertissement précis sur le tag de version.

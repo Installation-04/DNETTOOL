@@ -12,6 +12,6 @@ Pendant la préversion, seule la branche `main` reçoit des correctifs.
 Sont visées : exécution de code ou lecture de fichiers via un fichier de config ou un nom de tag malveillant, écriture non voulue dans l'automate, fuite de données dans les exports (CSV, PDF, presse-papiers). Ne sont pas visées : attaques nécessitant un accès administrateur au poste, accès physique à l'automate, réseau industriel non segmenté.
 
 ## Bonnes pratiques pour les exploitants
-- L'outil est en **lecture seule** par défaut. La seule écriture possible est la remise à zéro des compteurs (`DNET_ResetCmd`), désactivée tant que `"write_enabled": true` n'est pas dans la config, et confirmée à l'écran.
+- L'outil est en **lecture seule** par défaut. La seule écriture possible est la remise à zéro des compteurs (`DNET_ResetCmd`), désactivée tant que « Autoriser le reset des compteurs » n'est pas coché dans les réglages du client, et confirmée à l'écran.
 - Ne branche pas un portable sur un réseau de production sans l'accord du client; EtherNet/IP et DF1 n'ont pas d'authentification.
-- Les fichiers de config contiennent des adresses IP et des noms de noeuds du client : ne les publie pas.
+- Les réglages des clients (adresses IP, noms de noeuds) sont gardés dans le dossier de données de ton profil et peuvent être exportés en fichier : ne publie pas ces fichiers.

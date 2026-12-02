@@ -34,5 +34,5 @@ pyinstaller --noconfirm --clean --onefile --windowed ^
 
 echo.
 for %%F in (dist\DNET_Diag.exe) do echo Termine: %%~fF  (%%~zF octets)
-echo Copier aussi config\exemple_client.json a cote de l'exe sous le nom config.json.
+echo Les reglages des clients sont memorises automatiquement par l'application (aucun fichier a copier).
 endlocal
