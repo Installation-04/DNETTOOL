@@ -140,5 +140,6 @@ Ces points ont déjà causé des erreurs de vérification; la routine de référ
 | « Le tag DNET_StdVersion est absent » | Le tag de version n'a pas été créé (il n'est pas toujours importé avec le CSV): créer `DNET_StdVersion` (DINT) = 1 au même scope que les autres tags. Le reste fonctionne sans lui |
 | Pas de réponse en série | Baud/parité/BCC-CRC différents de la CPU, câble, COM utilisé par un autre logiciel (section 4b) |
 | Connexion refusée | IP, `cpu_slot` (null pour CompactLogix, slot pour ControlLogix), switch ou pare-feu entre le poste et l'automate |
+| Heures « 1998-01-01 … (?) » et durée « heure ? » | L'horloge de l'automate n'était pas réglée quand la faute est apparue (date par défaut au démarrage). Régler l'horloge (Controller Properties > Date/Time > *Set Date and Time from Computer*). Les événements déjà inscrits gardent leur heure fausse: elle ne sera corrigée que par une nouvelle faute du même noeud |
 | Toutes les heures à « — » | Horloge de l'automate non réglée, ou routine pas appelée |
 | Bouton *Reset compteurs* grisé | `write_enabled` absent ou ≠ `true` dans la config |

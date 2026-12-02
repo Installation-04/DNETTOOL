@@ -243,3 +243,27 @@ def test_derive_any_fault():
     assert derive_any_fault(Snapshot(any_fault=None, status_register={"DeviceFailure": True})) is True
     assert derive_any_fault(Snapshot(any_fault=None, status_register={"Run": True})) is False
     assert derive_any_fault(Snapshot()) is None
+
+
+# ------------------------------------------------ horloge de l'automate non réglée
+def test_unset_plc_clock_is_flagged_not_29_years():
+    """Observé sur un vrai automate: faute apparue à 1998-01-01 (horloge par défaut)."""
+    log = blank_log()
+    log[1] = ev(16, 78, [1998, 1, 1, 0, 31, 35, 0], active=True)
+    log[2] = ev(3, 72, [1998, 1, 1, 0, 40, 0, 0], [1998, 1, 1, 0, 41, 0, 0])
+    log[3] = ev(5, 72, t(h=9), t(h=9, mi=2))                       # événement normal
+    out = decode_journal(log, 3, NOW)
+    assert [e.clock_suspect for e in out] == [False, True, True]
+    assert out[1].duration is None and out[2].duration is None      # pas de durée absurde
+    assert out[0].duration == timedelta(minutes=2)
+    from dnet_diag.decoders import format_dt
+    assert format_dt(out[2].time_on).endswith("(?)")
+
+
+def test_node_row_keeps_fault_state_with_suspect_clock(book):
+    log = blank_log()
+    log[1] = ev(16, 78, [1998, 1, 1, 0, 31, 35, 0], active=True)
+    s = snap_with({16: 78}, {})
+    events = decode_journal(log, 1, NOW)
+    row = build_node_rows(s, {}, [16], book, events)[0]
+    assert row.etat == "faute" and row.duration is None and row.active_event.clock_suspect

@@ -393,7 +393,8 @@ class App(ctk.CTk):
                     dot + ETAT_LABELS.get(r.etat, r.etat), r.mac, r.nom,
                     "—" if r.code is None else r.code, r.info.titre,
                     "—" if r.count is None else r.count,
-                    format_duration(r.duration) if r.active_event else "—"), (r.etat,)))
+                    ("heure ? (horloge)" if r.active_event.clock_suspect else format_duration(r.duration))
+                    if r.active_event else "—"), (r.etat,)))
         sync_tree(self.tree_nodes, items)
         hint = ""
         if vm and vm.snap.connected and not items:
@@ -422,7 +423,8 @@ class App(ctk.CTk):
             items.append((f"j{e.slot}", (
                 i, e.node, self.cfg.node_name(e.node), e.code, ci.titre,
                 format_dt(e.time_on), "active" if e.active else format_dt(e.time_off),
-                format_duration(e.duration), "ACTIVE" if e.active else "Terminée"),
+                "heure ?" if e.clock_suspect else format_duration(e.duration),
+                "ACTIVE" if e.active else "Terminée"),
                 ("faute",) if e.active else ("ok",)))
         sync_tree(self.tree_journal, items)
         hint = ""
@@ -555,8 +557,12 @@ class App(ctk.CTk):
                  f"Cause probable :\n{row.info.cause or '—'}", "",
                  f"Action recommandée :\n{row.info.action or '—'}", ""]
         if row.active_event:
-            lines.append(f"Faute active depuis le {format_dt(row.active_event.time_on)} "
-                         f"({format_duration(row.duration)}).")
+            if row.active_event.clock_suspect:
+                lines.append(f"Faute active depuis le {format_dt(row.active_event.time_on)}: heure non fiable "
+                             "(l'horloge de l'automate n'était pas réglée à ce moment-là), durée inconnue.")
+            else:
+                lines.append(f"Faute active depuis le {format_dt(row.active_event.time_on)} "
+                             f"({format_duration(row.duration)}).")
         lines.append(f"Fautes comptées depuis le dernier reset : {row.count if row.count is not None else '—'}")
         self.detail_txt.configure(state="normal")
         self.detail_txt.delete("1.0", "end")

@@ -75,8 +75,12 @@ def summary_text(vm: ViewModel) -> str:
     lines.append(f"Défaut DeviceNet actif (scanner: {vm.scanner_label}).")
     for r in faulted:
         who = f"Noeud {r.mac}" + (f" ({r.nom})" if r.nom else "")
-        since = f", depuis {format_dt(r.active_event.time_on)} ({format_duration(r.duration)})" \
-            if r.active_event else ""
+        if not r.active_event:
+            since = ""
+        elif r.active_event.clock_suspect:
+            since = f", depuis {format_dt(r.active_event.time_on)} (heure de l'automate non fiable)"
+        else:
+            since = f", depuis {format_dt(r.active_event.time_on)} ({format_duration(r.duration)})"
         lines.append(f"- {who}: code {r.code}, {r.info.titre}{since}.")
         lines.append(f"  Action recommandée: {r.info.action}")
     if not faulted:

@@ -32,7 +32,8 @@ def decode_datetime(arr) -> Optional[datetime]:
 def format_dt(dt: Optional[datetime], with_seconds: bool = True) -> str:
     if dt is None:
         return "—"
-    return dt.strftime("%Y-%m-%d %H:%M:%S" if with_seconds else "%Y-%m-%d %H:%M")
+    txt = dt.strftime("%Y-%m-%d %H:%M:%S" if with_seconds else "%Y-%m-%d %H:%M")
+    return txt + " (?)" if clock_suspect(dt) else txt
 
 
 def format_duration(td: Optional[timedelta]) -> str:
@@ -56,6 +57,15 @@ def format_duration(td: Optional[timedelta]) -> str:
 
 # ------------------------------------------------------------------------ journal
 
+# Un automate dont l'horloge n'a jamais été réglée démarre à une date par défaut (ex. 1998-01-01).
+# Une heure antérieure à cette année est jugée non fiable: on l'affiche telle quelle, marquée « ? »,
+# et on ne calcule pas de durée (elle serait absurde, ex. 29 ans).
+MIN_PLAUSIBLE_YEAR = 2000
+
+
+def clock_suspect(dt: Optional[datetime]) -> bool:
+    return dt is not None and dt.year < MIN_PLAUSIBLE_YEAR
+
 
 @dataclass
 class JournalEvent:
@@ -66,10 +76,11 @@ class JournalEvent:
     time_on: Optional[datetime]
     time_off: Optional[datetime]   # None si active ou invalide
     duration: Optional[timedelta]
+    clock_suspect: bool = False    # heure d'apparition ou de disparition non plausible (horloge non réglée)
 
 
 def _event_duration(on, off, active, now):
-    if on is None:
+    if on is None or clock_suspect(on) or clock_suspect(off):
         return None
     end = now if active else off
     if end is None:
@@ -99,7 +110,8 @@ def decode_journal(raw: Optional[list], log_idx: Optional[int],
         on = decode_datetime(ev.time_on)
         off = None if ev.active else decode_datetime(ev.time_off)
         events.append(JournalEvent(slot, int(ev.node), int(ev.code), bool(ev.active),
-                                   on, off, _event_duration(on, off, bool(ev.active), now)))
+                                   on, off, _event_duration(on, off, bool(ev.active), now),
+                                   clock_suspect=clock_suspect(on) or clock_suspect(off)))
     if not idx_ok:
         events.sort(key=lambda e: e.time_on or datetime.min, reverse=True)
     return events

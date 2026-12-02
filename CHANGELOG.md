@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+- Correctif : une heure d'automate antérieure à l'an 2000 (horloge non réglée au moment de la faute, ex. 1998-01-01) est marquée « (?) » et n'est plus convertie en une durée de 29 ans; l'état de faute du noeud reste affiché.
+
 ## [0.1.0-beta.2] - 2026-12-02
 
 - Correctif : si seul le tag `DNET_StdVersion` manque dans l'automate, l'outil n'affiche plus « Standard non installé » : les autres tags sont lus et affichés, avec un avertissement précis sur le tag de version.
