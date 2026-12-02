@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.1.0-beta.2] - 2026-12-02
+
 - Correctif : si seul le tag `DNET_StdVersion` manque dans l'automate, l'outil n'affiche plus « Standard non installé » : les autres tags sont lus et affichés, avec un avertissement précis sur le tag de version.
 
 - Release : le workflow peut aussi être lancé à la main depuis GitHub (*Run workflow*), qui crée le tag à la publication.
