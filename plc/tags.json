@@ -1,0 +1,30 @@
+{
+  "std_version": 1,
+  "udt": {
+    "name": "DNET_Event",
+    "description": "Événement de faute DeviceNet: noeud, code d'erreur, heure d'apparition et de disparition",
+    "members": [
+      {"name": "Node",    "type": "DINT", "description": "Adresse MAC ID du noeud DeviceNet en défaut (0-63)"},
+      {"name": "Code",    "type": "DINT", "description": "Code d'erreur du scanner pour ce noeud au moment de la faute (ex. 78 = absent)"},
+      {"name": "Active",  "type": "BOOL", "description": "1 = faute toujours présente, 0 = faute disparue"},
+      {"name": "TimeOn",  "type": "DINT", "dim": 7, "description": "Heure d'apparition: année, mois, jour, heure, min, sec, µs"},
+      {"name": "TimeOff", "type": "DINT", "dim": 7, "description": "Heure de disparition (valide seulement si Active = 0)"}
+    ]
+  },
+  "tags": [
+    {"name": "i", "type": "DINT", "description": "Variable de travail: compteur de boucle (noeud 0-63)"},
+    {"name": "n", "type": "DINT", "description": "Variable de travail: index SINT (octet) dans DeviceFailureRegister"},
+    {"name": "b", "type": "DINT", "description": "Variable de travail: index de bit dans l'octet"},
+    {"name": "p", "type": "DINT", "description": "Variable de travail: position dans le journal de la faute active du noeud"},
+    {"name": "DNET_Failed",     "type": "BOOL", "dim": 64, "description": "État actuel de défaut par noeud DeviceNet (bit = MAC ID)"},
+    {"name": "DNET_FailedPrev", "type": "BOOL", "dim": 64, "description": "État de défaut au scan précédent (détection de front)"},
+    {"name": "DNET_Count",      "type": "DINT", "dim": 64, "description": "Compteur de fautes par noeud DeviceNet depuis le dernier reset"},
+    {"name": "DNET_LogPos",     "type": "DINT", "dim": 64, "description": "Position dans le journal de la faute active de chaque noeud"},
+    {"name": "DNET_Now",        "type": "DINT", "dim": 7,  "description": "Heure locale de l'automate (GSV LocalDateTime)"},
+    {"name": "DNET_Log",        "type": "DNET_Event", "dim": 20, "description": "Journal circulaire des 20 dernières fautes DeviceNet"},
+    {"name": "DNET_LogIdx",     "type": "DINT", "description": "Index de la dernière entrée écrite dans le journal"},
+    {"name": "DNET_AnyFault",   "type": "BOOL", "description": "1 = au moins un défaut actif sur le scanner ou le réseau DeviceNet"},
+    {"name": "DNET_ResetCmd",   "type": "BOOL", "description": "Commande de remise à zéro des compteurs de fautes"},
+    {"name": "DNET_StdVersion", "type": "DINT", "value": 1, "description": "Version du standard DNET installé"}
+  ]
+}

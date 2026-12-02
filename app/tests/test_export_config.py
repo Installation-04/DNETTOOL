@@ -1,0 +1,96 @@
+import csv
+
+import pytest
+
+from dnet_diag.config import Config, load_config
+from dnet_diag.export import counters_csv, journal_csv, pdf_report, summary_text
+from dnet_diag.models import Snapshot
+from dnet_diag.view import build_view
+
+
+def test_demo_view(demo_vm):
+    assert demo_vm.any_fault is True
+    assert [r.mac for r in demo_vm.faulted] == [16]
+    assert demo_vm.faulted[0].code == 78
+    assert [e.node for e in demo_vm.events] == [16, 16, 3, 9]       # plus récent d'abord
+    assert demo_vm.events[0].active and demo_vm.events[0].duration.total_seconds() > 900
+    assert demo_vm.scanner_label == "Run" and demo_vm.standard_ok
+
+
+def test_journal_csv(tmp_path, demo_vm):
+    p = tmp_path / "j.csv"
+    assert journal_csv(p, demo_vm) == 4
+    rows = list(csv.reader(open(p, encoding="utf-8-sig"), delimiter=";"))
+    assert rows[0][0] == "Noeud" and rows[1][0] == "16" and rows[1][8] == "Active"
+    assert journal_csv(p, demo_vm, node_filter=3) == 1
+
+
+def test_counters_csv(tmp_path, demo_vm):
+    p = tmp_path / "c.csv"
+    assert counters_csv(p, demo_vm) == 4          # noeud 12 = 0 est omis
+    rows = list(csv.reader(open(p, encoding="utf-8-sig"), delimiter=";"))
+    assert ["16", "VFD convoyeur 2", "7"] in rows
+
+
+def test_pdf(tmp_path, demo_vm):
+    p = tmp_path / "r.pdf"
+    pdf_report(p, demo_vm)
+    assert p.read_bytes().startswith(b"%PDF") and p.stat().st_size > 2000
+
+
+def test_pdf_offline(tmp_path, book):
+    vm = build_view(Snapshot(connected=False, error="x"), Config(), book)
+    p = tmp_path / "r.pdf"
+    pdf_report(p, vm)
+    assert p.read_bytes().startswith(b"%PDF")
+
+
+def test_summary(demo_vm):
+    t = summary_text(demo_vm)
+    assert "Noeud 16 (VFD convoyeur 2): code 78" in t
+    assert "Action recommandée" in t and "heure automate" in t
+
+
+def test_summary_no_fault(book):
+    from dnet_diag.demo import DemoSource, demo_config
+    cfg = demo_config()
+    s = DemoSource(cfg).read()
+    s.device_status[16] = 16
+    s.any_fault = False
+    s.log[4].active = False
+    s.log[4].time_off = s.log[4].time_on
+    vm = build_view(s, cfg, book)
+    assert summary_text(vm).splitlines()[1].startswith("Aucun défaut DeviceNet actif")
+
+
+# ---------------------------------------------------------------------- config
+def test_comm_path():
+    assert Config(plc_ip="10.0.0.5", cpu_slot=None).comm_path() == "10.0.0.5"
+    assert Config(plc_ip="10.0.0.5", cpu_slot=2).comm_path() == "10.0.0.5/2"
+    assert Config(cpu_slot=0).comm_path("1.2.3.4") == "1.2.3.4/0"
+
+
+def test_tag_names():
+    c = Config(scanner="SDN_Remote")
+    assert c.tag("DNET_Count") == "DNET_Count"
+    assert c.scanner_tag("I.Status.DeviceStatus") == "SDN_Remote:I.Status.DeviceStatus"
+    c = Config(program_scope="MainProgram")
+    assert c.tag("DNET_Count") == "Program:MainProgram.DNET_Count"
+    assert c.scanner_tag("I.Fault") == "Local:1:I.Fault"      # tag de module: toujours scope contrôleur
+
+
+@pytest.mark.parametrize("val,expected", [(True, True), (False, False), ("true", False), (1, False), (None, False)])
+def test_write_enabled_strict(tmp_path, val, expected):
+    import json
+    p = tmp_path / "c.json"
+    d = {"plc_ip": "1.1.1.1"}
+    if val is not None:
+        d["write_enabled"] = val
+    p.write_text(json.dumps(d))
+    assert load_config(p).write_enabled is expected
+
+
+def test_example_config_loads():
+    from pathlib import Path
+    cfg = load_config(Path(__file__).resolve().parents[2] / "config" / "exemple_client.json")
+    assert cfg.write_enabled is False and cfg.noeuds_scan_list == [3, 16]
