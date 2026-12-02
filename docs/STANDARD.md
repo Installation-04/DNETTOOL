@@ -136,7 +136,8 @@ Ces points ont déjà causé des erreurs de vérification; la routine de référ
 | Symptôme | Cause probable |
 |---|---|
 | « Tags du scanner introuvables » | `scanner` de la config ≠ nom du module dans Studio |
-| « Standard DNET non installé » | Tags absents, ou `program_scope` mal réglé |
+| « Standard DNET non installé » | Tags `DNET_*` absents, ou `program_scope` mal réglé |
+| « Le tag DNET_StdVersion est absent » | Le tag de version n'a pas été créé (il n'est pas toujours importé avec le CSV): créer `DNET_StdVersion` (DINT) = 1 au même scope que les autres tags. Le reste fonctionne sans lui |
 | Pas de réponse en série | Baud/parité/BCC-CRC différents de la CPU, câble, COM utilisé par un autre logiciel (section 4b) |
 | Connexion refusée | IP, `cpu_slot` (null pour CompactLogix, slot pour ControlLogix), switch ou pare-feu entre le poste et l'automate |
 | Toutes les heures à « — » | Horloge de l'automate non réglée, ou routine pas appelée |

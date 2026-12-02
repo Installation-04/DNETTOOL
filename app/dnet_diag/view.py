@@ -26,6 +26,7 @@ class ViewModel:
     scanner_label: str
     notices: list = field(default_factory=list)   # [(niveau 'info'|'warn'|'err', texte)]
     standard_ok: bool = False
+    core_missing: list = field(default_factory=list)   # tags DNET_* absents, hors DNET_StdVersion
     stale: bool = False                           # données périmées (connexion perdue)
 
     @property
@@ -45,11 +46,20 @@ def build_view(snap: Snapshot, cfg: Config, book: CodeBook) -> ViewModel:
 
     dn_missing = [m for m in snap.missing if "DNET_" in m]
     sc_missing = [m for m in snap.missing if "DNET_" not in m]
-    if dn_missing:
+    # Seul DNET_StdVersion manque: le standard est installé et lisible, il manque juste la version.
+    core_missing = [m for m in dn_missing if not m.endswith("DNET_StdVersion")]
+    version_missing = len(core_missing) != len(dn_missing)
+    vm.core_missing = core_missing
+    if core_missing:
         vm.notices.append(("warn",
             "Standard DNET non installé dans l'automate (tags absents: "
-            + ", ".join(dn_missing[:4]) + (" …" if len(dn_missing) > 4 else "")
+            + ", ".join(core_missing[:4]) + (" …" if len(core_missing) > 4 else "")
             + "). Seul l'état du scanner est affiché. Voir docs/STANDARD.md."))
+    elif version_missing:
+        vm.notices.append(("warn",
+            "Le tag DNET_StdVersion est absent de l'automate; les autres tags du standard sont lus "
+            "normalement. Créer DNET_StdVersion (DINT) = 1 au même endroit que les autres tags "
+            "(docs/STANDARD.md, étape 3)."))
     elif snap.std_version is None:
         vm.notices.append(("warn", "DNET_StdVersion illisible."))
     elif snap.std_version < 1:
@@ -59,8 +69,8 @@ def build_view(snap: Snapshot, cfg: Config, book: CodeBook) -> ViewModel:
         vm.notices.append(("warn",
             f"Le standard installé est en version {snap.std_version}, plus récente que celle "
             f"supportée par l'outil ({SUPPORTED_STD_VERSION}). Mettre l'outil à jour."))
-    vm.standard_ok = not dn_missing and snap.std_version is not None and \
-        1 <= snap.std_version <= SUPPORTED_STD_VERSION
+    vm.standard_ok = not core_missing and (version_missing or (
+        snap.std_version is not None and 1 <= snap.std_version <= SUPPORTED_STD_VERSION))
 
     if sc_missing:
         vm.notices.append(("err",

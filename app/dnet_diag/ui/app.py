@@ -339,7 +339,10 @@ class App(ctk.CTk):
 
         # Barre de connexion
         if connected:
-            ver = f"standard v{snap.std_version}" if snap.std_version is not None else "standard absent"
+            if snap.std_version is not None:
+                ver = f"standard v{snap.std_version}"
+            else:
+                ver = "standard sans version" if not vm.core_missing else "standard absent"
             self.lbl_conn.configure(text=f"● Connecté  ·  {snap.latency_ms:.0f} ms  ·  {ver}",
                                     text_color=p["ok"])
         elif lost:
@@ -424,7 +427,7 @@ class App(ctk.CTk):
         sync_tree(self.tree_journal, items)
         hint = ""
         if vm and vm.snap.connected:
-            if not vm.standard_ok and any("DNET_" in m for m in vm.snap.missing):
+            if vm.core_missing:
                 hint = "Standard DNET non installé dans l'automate: pas de journal."
             elif not events:
                 hint = "Journal vide (aucune faute enregistrée)."

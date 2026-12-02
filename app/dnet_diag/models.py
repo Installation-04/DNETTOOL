@@ -44,6 +44,5 @@ class Snapshot:
 
     @property
     def standard_installed(self) -> bool:
-        """Vrai si les tags du standard DNET_* ont été lus."""
-        return self.std_version is not None and not any(
-            m.startswith("DNET_") or ".DNET_" in m for m in self.missing)
+        """Vrai si les tags du standard DNET_* (hors DNET_StdVersion) ont été lus."""
+        return not any(("DNET_" in m) and not m.endswith("DNET_StdVersion") for m in self.missing)
