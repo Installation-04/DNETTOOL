@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+- Release : le workflow peut aussi être lancé à la main depuis GitHub (*Run workflow*), qui crée le tag à la publication.
+
 ## [0.1.0-beta.1] - 2026-12-02
 
 - Outil : lecture EtherNet/IP d'un scanner DeviceNet 1769-SDN/B (CompactLogix, ControlLogix ou module distant), état global DeviceNet, grille des noeuds avec détail cause probable et action recommandée, journal des 20 dernières fautes avec heures d'apparition et de disparition et durées calculées sur l'heure de l'automate, onglet Scanner et dictionnaire des codes avec recherche.

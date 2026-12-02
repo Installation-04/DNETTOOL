@@ -22,7 +22,7 @@ Sous Linux, `tkinter` vient du paquet système (`python3-tk`).
 4. Ouvre la PR en décrivant le *pourquoi*. Petites PR, un sujet à la fois.
 
 ## Versions
-Chaque PR ajoute une ligne sous **[Non publié]** dans `CHANGELOG.md`. Une version (SemVer) se publie en mettant à jour `app/dnet_diag/__init__.py` et le `CHANGELOG.md`, puis en poussant le tag `vX.Y.Z` : le workflow *Release* construit l'exécutable Windows et publie la release.
+Chaque PR ajoute une ligne sous **[Non publié]** dans `CHANGELOG.md`. Une version (SemVer) se publie en mettant à jour `app/dnet_diag/__init__.py` et le `CHANGELOG.md`, puis soit en poussant le tag `vX.Y.Z`, soit depuis GitHub (*Actions → Release → Run workflow*, version sans le `v`, qui crée le tag) : le workflow *Release* construit l'exécutable Windows et publie la release.
 
 ## Exigences
 - **Lecture seule par défaut.** Toute nouvelle écriture dans l'automate doit être derrière `write_enabled` et une confirmation.

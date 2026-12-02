@@ -2,6 +2,12 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à publier, sans le v (ex. 0.1.0-beta.1). Le tag vX.Y.Z est créé sur la branche choisie."
+        required: true
+        type: string
 permissions:
   contents: write
 concurrency:
@@ -12,6 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
@@ -19,10 +26,13 @@ jobs:
         id: meta
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then V="${INPUT_VERSION#v}"; else V="${GITHUB_REF_NAME#v}"; fi
+          TAG="v$V"
           python3 scripts/check_release.py "$V"
           echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           case "$V" in *-*) echo 'prerelease=true' >> "$GITHUB_OUTPUT";; *) echo 'prerelease=false' >> "$GITHUB_OUTPUT";; esac
           awk -v h="## [$V]" 'index($0,h)==1{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
           cat >> notes.md <<'NOTES'
@@ -31,7 +41,8 @@ jobs:
           Automate : le paquet DNET-Standard-automate.zip contient le standard (UDT, tags, routine ST) et les fichiers générés pour Local:1; voir docs/STANDARD.md.
           Préversion : à valider sur un vrai automate avant usage chez un client.
           NOTES
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "DNET Diag $GITHUB_REF_NAME" --notes-file notes.md
+          # Le brouillon crée le tag (sur le commit exécuté) seulement à la publication.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "DNET Diag $TAG" --notes-file notes.md
   windows:
     needs: prepare
     runs-on: windows-latest
@@ -57,7 +68,7 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Name the asset
         shell: pwsh
-        run: Copy-Item dist/DNET_Diag.exe "DNET_Diag-${{ github.ref_name }}-windows-x64.exe"
+        run: Copy-Item dist/DNET_Diag.exe "DNET_Diag-${{ needs.prepare.outputs.tag }}-windows-x64.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
@@ -91,7 +102,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           (cd release-assets && sha256sum ./* > SHA256SUMS.txt)
-          gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$PRERELEASE" --latest="$([ "$PRERELEASE" = false ] && echo true || echo false)" --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$([ "$PRERELEASE" = false ] && echo true || echo false)" --repo "$GITHUB_REPOSITORY"
