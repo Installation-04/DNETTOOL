@@ -1,0 +1,53 @@
+{
+  "_source": "Rockwell Automation, DeviceNet Status Codes (Logix Designer, Instruction Set > Input/Output) et manuel 1769-UM009. Textes en français rédigés pour l'outil DNET Diag.",
+  "plage_adresse": {
+    "titre": "Adresse DeviceNet (aucun défaut)",
+    "cause": "Codes 0 à 63: adresse DeviceNet du scanner ou de l'esclave. Fonctionnement normal.",
+    "action": "Aucune action.",
+    "categorie": "etat",
+    "severite": "ok"
+  },
+  "codes": {
+    "65": {"titre": "AutoScan actif, scanner en idle", "cause": "Le scanner est en mode AutoScan et en idle.", "action": "Aucune action.", "categorie": "etat", "severite": "info"},
+    "67": {"titre": "Scanner secondaire", "cause": "Le scanner est configuré comme scanner secondaire.", "action": "Aucune action si c'est voulu.", "categorie": "scanner", "severite": "info"},
+    "68": {"titre": "Scanner primaire: aucun secondaire détecté", "cause": "Le scanner primaire ne détecte aucun scanner secondaire.", "action": "Configurer un autre scanner comme scanner secondaire.", "categorie": "scanner", "severite": "avert"},
+    "69": {"titre": "Configs primaire/secondaire différentes", "cause": "Les configurations du scanner primaire et du scanner secondaire ne sont pas identiques.", "action": "Rendre les configurations des deux scanners identiques.", "categorie": "scanner", "severite": "faute"},
+    "70": {"titre": "Adresse du scanner déjà utilisée", "cause": "L'adresse du scanner est déjà utilisée par un autre device sur le réseau.", "action": "Changer l'adresse du scanner ou celle de l'autre device.", "categorie": "reseau", "severite": "faute"},
+    "71": {"titre": "Données invalides dans la scan list", "cause": "La scan list du scanner contient des données invalides.", "action": "Reconfigurer la scan list (RSNetWorx for DeviceNet) et la retélécharger dans le scanner.", "categorie": "scanner", "severite": "faute"},
+    "72": {"titre": "Esclave a cessé de communiquer", "cause": "L'esclave communiquait mais ne répond plus. Le code passe à 78 s'il n'est pas rétabli.", "action": "Vérifier l'alimentation et le câblage du device, l'interscan delay et la santé du device.", "categorie": "noeud", "severite": "faute"},
+    "73": {"titre": "Identité de l'esclave ≠ electronic key", "cause": "L'identité de l'esclave ne correspond pas à l'electronic key du scanner: mauvais device à cette adresse.", "action": "Vérifier le vendor, le product code et le type du device installé, puis corriger le device ou la scan list.", "categorie": "noeud", "severite": "faute"},
+    "74": {"titre": "Data overrun sur le port DeviceNet", "cause": "Le port DeviceNet du scanner reçoit plus de données qu'il ne peut en traiter.", "action": "Vérifier le trafic sur le réseau (devices bavards, erreurs de communication).", "categorie": "reseau", "severite": "faute"},
+    "75": {"titre": "Pas de scan list ou aucune communication", "cause": "Le scanner n'a pas de scan list, ou n'a reçu aucune communication.", "action": "Vérifier la scan list et le câblage du réseau.", "categorie": "scanner", "severite": "faute"},
+    "76": {"titre": "Trafic entendu, aucun pour le scanner", "cause": "Le scanner entend du trafic sur le réseau, mais aucun message ne lui est destiné.", "action": "Aucune action.", "categorie": "etat", "severite": "info"},
+    "77": {"titre": "Taille de données ≠ scan list (initialisation)", "cause": "La taille des données de l'esclave ne correspond pas à celle de la scan list à l'initialisation.", "action": "Vérifier les tailles I/O de l'esclave dans RSNetWorx et dans la scan list.", "categorie": "noeud", "severite": "faute"},
+    "78": {"titre": "Esclave absent (dans la scan list, ne communique pas)", "cause": "L'esclave est dans la scan list mais ne communique pas: alimentation ou câblage en défaut, device débranché ou en panne.", "action": "Vérifier l'alimentation, le câblage et l'état du device. Sinon, ajouter, supprimer ou inhiber le device dans la scan list.", "categorie": "noeud", "severite": "faute"},
+    "79": {"titre": "Le scanner n'a pas pu transmettre", "cause": "Le scanner n'a pas été capable de transmettre sur le réseau.", "action": "Vérifier que le réseau est valide, les câbles et le baud rate.", "categorie": "reseau", "severite": "faute"},
+    "80": {"titre": "Scanner en idle", "cause": "Le contrôleur a mis le scanner en idle.", "action": "Mettre le contrôleur en run et s'assurer que O.CommandRegister.Run = 1.", "categorie": "etat", "severite": "avert"},
+    "81": {"titre": "Scanner en faulted (par le contrôleur)", "cause": "Le contrôleur a mis le scanner en faulted.", "action": "Corriger la cause, puis remettre O.CommandRegister.Fault = 0.", "categorie": "etat", "severite": "faute"},
+    "82": {"titre": "Erreur de séquence I/O fragmentés", "cause": "Erreur dans la séquence de messages I/O fragmentés avec l'esclave.", "action": "Vérifier les tailles dans la scan list et la configuration de l'esclave.", "categorie": "noeud", "severite": "faute"},
+    "83": {"titre": "Esclave retourne des réponses d'erreur", "cause": "L'esclave répond au scanner par des réponses d'erreur.", "action": "Vérifier la configuration du device (il peut être dans la scan list d'un autre scanner) et faire un cycle d'alimentation du device.", "categorie": "noeud", "severite": "faute"},
+    "84": {"titre": "Initialisation du réseau en cours", "cause": "Le scanner initialise le réseau DeviceNet.", "action": "Aucune action: se règle seul.", "categorie": "etat", "severite": "info"},
+    "85": {"titre": "Taille de données ≠ scan list (en run)", "cause": "La taille des données de l'esclave en fonctionnement ne correspond pas à la scan list.", "action": "Vérifier le fonctionnement du device et ses tailles I/O.", "categorie": "noeud", "severite": "faute"},
+    "86": {"titre": "Esclave en idle ou ne produit pas de données", "cause": "L'esclave est en idle ou ne produit pas de données alors que le scanner est en run.", "action": "Vérifier l'état et la configuration du device.", "categorie": "noeud", "severite": "avert"},
+    "87": {"titre": "Shared inputs: écoute impossible", "cause": "Le scanner ne peut pas écouter les shared inputs: le scanner propriétaire n'est pas connecté à l'esclave.", "action": "Vérifier que le scanner propriétaire est connecté à l'esclave.", "categorie": "noeud", "severite": "faute"},
+    "88": {"titre": "Shared inputs: paramètres différents", "cause": "Les paramètres shared input ne correspondent pas à ceux du scanner propriétaire.", "action": "Aligner les paramètres shared input sur ceux du scanner propriétaire.", "categorie": "noeud", "severite": "faute"},
+    "89": {"titre": "Échec de la configuration ADR", "cause": "Échec de la configuration ADR (Automatic Device Recovery).", "action": "Vérifier la configuration ADR du device et de la scan list.", "categorie": "noeud", "severite": "faute"},
+    "90": {"titre": "Scanner en disabled (par le contrôleur)", "cause": "Le contrôleur a mis le scanner en disabled.", "action": "Remettre O.CommandRegister.DisableNetwork = 0.", "categorie": "etat", "severite": "avert"},
+    "91": {"titre": "Bus-off (câble ou signal)", "cause": "Le scanner est en bus-off: problème de câble ou de signal sur le réseau.", "action": "Faire un cycle d'alimentation, vérifier que les baud rates sont identiques, chercher un court-circuit, du bruit, les terminaisons et la mise à la terre.", "categorie": "reseau", "severite": "faute"},
+    "92": {"titre": "Pas d'alimentation du câble DeviceNet", "cause": "Aucune alimentation du câble DeviceNet détectée au port du scanner.", "action": "Vérifier l'alimentation 24 Vcc, le câble et les connexions.", "categorie": "reseau", "severite": "faute"},
+    "95": {"titre": "Mise à jour firmware / download en cours", "cause": "Mise à jour du firmware ou téléchargement d'une configuration en cours.", "action": "Ne pas débrancher le scanner ni couper l'alimentation.", "categorie": "etat", "severite": "info"},
+    "97": {"titre": "Scanner en halt (par le contrôleur)", "cause": "Le contrôleur a mis le scanner en halt.", "action": "Remettre O.CommandRegister.HaltScanner = 0, puis faire un cycle d'alimentation du scanner.", "categorie": "etat", "severite": "faute"},
+    "98": {"titre": "Erreur firmware générale", "cause": "Erreur générale du firmware du scanner.", "action": "Remplacer le module.", "categorie": "scanner", "severite": "faute"},
+    "99": {"titre": "Défaillance système", "cause": "Défaillance système du scanner.", "action": "Remplacer le module.", "categorie": "scanner", "severite": "faute"}
+  },
+  "bits_scanner": [
+    {"nom": "Run", "explication": "1 = le scanner est en mode Run (échange des I/O avec les esclaves). 0 = idle.", "a_valider": false},
+    {"nom": "Fault", "explication": "1 = le scanner est en faulted.", "a_valider": false},
+    {"nom": "DisableNetwork", "explication": "1 = le réseau DeviceNet est désactivé par le contrôleur.", "a_valider": false},
+    {"nom": "DeviceFailure", "explication": "1 = au moins un esclave de la scan list est en défaut.", "a_valider": false},
+    {"nom": "Autoverify", "explication": "État de la fonction Autoverify du scanner (vérification automatique des esclaves).", "a_valider": true},
+    {"nom": "CommFailure", "explication": "1 = défaut de communication du scanner sur le réseau (ex. bus-off, pas d'alimentation du câble).", "a_valider": false},
+    {"nom": "DupNodeFail", "explication": "1 = échec du test d'adresse en double (un autre device a la même adresse que le scanner).", "a_valider": false},
+    {"nom": "DnetPowerDetect", "explication": "Détection de l'alimentation 24 Vcc du réseau DeviceNet. Valeur affichée telle quelle.", "a_valider": true}
+  ]
+}

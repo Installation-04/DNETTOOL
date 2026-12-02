@@ -1,0 +1,17 @@
+{
+  "_aide": "Liaison série DF1 (RS-232 ou adaptateur USB-série): comm = serial. serial_port: COM3 (Windows, voir le Gestionnaire de périphériques) ou /dev/ttyUSB0. Les réglages baud/parity/stop_bits/df1_crc doivent être identiques à ceux du canal série de la CPU (DF1 point à point). df1_crc: false = BCC (défaut Logix), true = CRC.",
+  "client": "Nom du client",
+  "site": "Ligne / local",
+  "comm": "serial",
+  "serial_port": "COM3",
+  "baud": 19200,
+  "parity": "N",
+  "stop_bits": 1,
+  "df1_crc": false,
+  "scanner": "Local:1",
+  "program_scope": null,
+  "poll_ms": 2000,
+  "write_enabled": false,
+  "noeuds": { "16": "VFD convoyeur 2", "3": "Station I/O A" },
+  "noeuds_scan_list": [3, 16]
+}

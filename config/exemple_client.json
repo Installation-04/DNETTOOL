@@ -1,0 +1,13 @@
+{
+  "_aide": "cpu_slot: null = IP seule (CompactLogix); un nombre = IP/slot (ControlLogix, ex. 0). scanner: Local:1 ou le nom d'un module distant (ex. SDN_Remote). program_scope: null = tags de contrôleur, sinon le nom du programme (ex. MainProgram). write_enabled: true seulement pour permettre le bouton Reset compteurs.",
+  "client": "Nom du client",
+  "site": "Ligne / local",
+  "plc_ip": "192.168.1.10",
+  "cpu_slot": null,
+  "scanner": "Local:1",
+  "program_scope": null,
+  "poll_ms": 1000,
+  "write_enabled": false,
+  "noeuds": { "16": "VFD convoyeur 2", "3": "Station I/O A" },
+  "noeuds_scan_list": [3, 16]
+}
