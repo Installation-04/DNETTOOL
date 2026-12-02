@@ -1,0 +1,15 @@
+# Changelog
+
+Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versionnage [SemVer](https://semver.org/lang/fr/).
+
+## [Non publié]
+
+## [0.1.0-beta.1] - 2026-12-02
+
+- Outil : lecture EtherNet/IP d'un scanner DeviceNet 1769-SDN/B (CompactLogix, ControlLogix ou module distant), état global DeviceNet, grille des noeuds avec détail cause probable et action recommandée, journal des 20 dernières fautes avec heures d'apparition et de disparition et durées calculées sur l'heure de l'automate, onglet Scanner et dictionnaire des codes avec recherche.
+- Liaison série : DF1 point à point (RS-232 ou adaptateur USB-série) par CIP encapsulé dans PCCC 0Bh, BCC ou CRC, lectures par blocs sous la limite de 244 octets; journal relu seulement quand il change.
+- Sécurité d'usage : lecture seule par défaut, bouton Reset compteurs actif seulement avec `"write_enabled": true` et confirmation; mode `--demo` sans automate, reconnexion automatique, standard absent ou plus récent signalé sans plantage.
+- Exports : CSV du journal et des compteurs, rapport PDF, résumé copiable pour le rapport d'intervention; mode sombre et clair.
+- Standard automate : UDT `DNET_Event`, tags, routine ST de référence et `make_l5x.py` (UDT L5X, tags CSV, routine `.st`, L5X complet expérimental); procédure dans `docs/STANDARD.md`.
+- Installation : exécutable Windows autonome (non signé) et paquet du standard automate dans les releases; aucune dépendance côté automate au-delà du standard v1.
+- Limites de cette préversion : lecture des tags de module, de la structure `DNET_Log`, liaison série DF1 et imports Studio 5000 non validés sur un vrai automate; polarité de `DnetPowerDetect` à valider.
