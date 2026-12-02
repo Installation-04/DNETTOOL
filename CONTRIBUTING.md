@@ -1,0 +1,37 @@
+# Contribuer à DNET Diag
+
+Merci de ton intérêt ! Toute contribution est bienvenue : code, documentation, tests, retours de terrain (surtout des essais sur de vrais automates).
+
+## Avant de commencer
+- Lis le [README](README.md) et la [procédure du standard](docs/STANDARD.md).
+- Pour un gros changement, ouvre d'abord une discussion ou une issue.
+
+## Environnement de développement
+```bash
+python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cd app && python run_dnet_diag.py --demo            # essayer sans automate
+cd .. && python -m pytest -q                        # Linux sans écran: xvfb-run -a python -m pytest -q
+```
+Sous Linux, `tkinter` vient du paquet système (`python3-tk`).
+
+## Processus
+1. Fork, puis une branche par sujet (`feat/...`, `fix/...`, `docs/...`).
+2. Commits en [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
+3. Avant la PR : tests verts, docs et `CHANGELOG.md` à jour.
+4. Ouvre la PR en décrivant le *pourquoi*. Petites PR, un sujet à la fois.
+
+## Versions
+Chaque PR ajoute une ligne sous **[Non publié]** dans `CHANGELOG.md`. Une version (SemVer) se publie en mettant à jour `app/dnet_diag/__init__.py` et le `CHANGELOG.md`, puis en poussant le tag `vX.Y.Z` : le workflow *Release* construit l'exécutable Windows et publie la release.
+
+## Exigences
+- **Lecture seule par défaut.** Toute nouvelle écriture dans l'automate doit être derrière `write_enabled` et une confirmation.
+- Rien de spécifique à un client, à un slot ou à un nom de scanner codé en dur.
+- Interface en français québécois : « HMI » (pas « IHM »), « la switch » ou « l'interrupteur » (pas « le switch »), « du Gateway ».
+- Les décodeurs et les protocoles doivent être testés (voir `app/tests/`, y compris le simulateur DF1).
+
+## Licence
+En contribuant, tu acceptes que ton travail soit publié sous licence MIT.
+
+## Code de conduite
+Sois respectueux et constructif. Le harcèlement n'est pas toléré.
