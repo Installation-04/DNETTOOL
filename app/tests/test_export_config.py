@@ -94,3 +94,30 @@ def test_example_config_loads():
     from pathlib import Path
     cfg = load_config(Path(__file__).resolve().parents[2] / "config" / "exemple_client.json")
     assert cfg.write_enabled is False and cfg.noeuds_scan_list == [3, 16]
+
+
+# --------------------------------------------------------------- config série
+def test_serial_example_config():
+    from pathlib import Path
+    cfg = load_config(Path(__file__).resolve().parents[2] / "config" / "exemple_serie.json")
+    assert cfg.is_serial and cfg.serial_port == "COM3" and cfg.baud == 19200
+    assert cfg.parity == "N" and cfg.df1_crc is False and cfg.write_enabled is False
+
+
+def test_ethernet_is_default_and_bad_comm_rejected(tmp_path):
+    import json
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({"plc_ip": "1.1.1.1"}))
+    assert not load_config(p).is_serial
+    p.write_text(json.dumps({"comm": "usb"}))
+    with pytest.raises(ValueError):
+        load_config(p)
+    p.write_text(json.dumps({"comm": "serial", "parity": "X"}))
+    with pytest.raises(ValueError):
+        load_config(p)
+
+
+def test_serial_port_open_failure_is_connection_error():
+    from dnet_diag.df1 import Df1Driver
+    with pytest.raises(ConnectionError, match="Impossible d'ouvrir"):
+        Df1Driver("/dev/ttyINEXISTANT").open()

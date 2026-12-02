@@ -22,6 +22,8 @@ def main(argv=None) -> int:
     ap.add_argument("--demo", action="store_true", help="données simulées, sans automate")
     ap.add_argument("--config", help="fichier de config client (JSON)")
     ap.add_argument("--ip", help="adresse IP de l'automate (remplace la config)")
+    ap.add_argument("--serial", metavar="PORT", help="liaison série DF1 (ex. COM3) au lieu d'EtherNet/IP")
+    ap.add_argument("--baud", type=int, help="baud rate de la liaison série (défaut 19200)")
     ap.add_argument("--theme", choices=["dark", "light"], default="dark")
     ap.add_argument("--connect", action="store_true", help="se connecter dès le démarrage")
     ap.add_argument("--tab", choices=["Noeuds", "Journal", "Scanner", "Codes"], help=argparse.SUPPRESS)
@@ -39,6 +41,10 @@ def main(argv=None) -> int:
         cfg = load_config(p) if p else Config()
     if args.ip:
         cfg.plc_ip = args.ip
+    if args.serial:
+        cfg.comm, cfg.serial_port = "serial", args.serial
+    if args.baud:
+        cfg.baud = args.baud
 
     from .ui.app import App   # import tardif: les tests de décodeurs n'ont pas besoin de Tk
     app = App(cfg, book, demo=args.demo, theme=args.theme,

@@ -25,6 +25,14 @@ python run_dnet_diag.py --config ../config/exemple_client.json --connect
 
 L'outil est en lecture seule. Le bouton *Reset compteurs* (seule écriture: `DNET_ResetCmd`) n'est actif que si la config contient `"write_enabled": true`, et demande une confirmation.
 
+### Liaison série (RS-232 / adaptateur USB-série)
+
+```bash
+python run_dnet_diag.py --config ../config/exemple_serie.json --connect      # ou: --serial COM3 --baud 19200
+```
+
+DF1 point à point, lecture par CIP encapsulé (commande PCCC 0Bh). Voir `docs/STANDARD.md` section 4.
+
 ## Générer les fichiers pour Studio 5000
 
 ```bash

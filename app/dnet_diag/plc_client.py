@@ -42,14 +42,20 @@ class PLCSource:
 
     is_demo = False
 
+    LOG_REFRESH_S = 30.0      # série: relecture forcée du journal même sans changement détecté
+
     def __init__(self, cfg: Config, ip: Optional[str] = None):
         self.cfg = cfg
-        self.ip = ip or cfg.plc_ip
+        # En série, "ip" désigne le port (COM3, /dev/ttyUSB0).
+        self.ip = ip or (cfg.serial_port if cfg.is_serial else cfg.plc_ip)
         self.plc = None
         self.connected = False
+        self._log_cache = None        # (signature, horodatage, journal brut) -- liaison série seulement
 
     # -- connexion -------------------------------------------------------------
     def connect(self):
+        if self.cfg.is_serial:
+            return self._connect_serial()
         from pycomm3 import LogixDriver   # import tardif: l'UI démarre même sans pycomm3 en --demo
         if not self.ip:
             raise ConnectionError("Adresse IP de l'automate non définie")
@@ -64,6 +70,17 @@ class PLCSource:
             raise ConnectionError(f"Connexion refusée par {path}")
         self.plc = plc
         self.connected = True
+
+    def _connect_serial(self):
+        from .df1 import Df1Driver
+        if not self.ip:
+            raise ConnectionError("Port série non défini (ex. COM3)")
+        c = self.cfg
+        plc = Df1Driver(self.ip, c.baud, c.parity, c.stop_bits, c.df1_crc, c.df1_dst, c.df1_src)
+        plc.open()                    # ouvre le port et vérifie que la CPU répond (Identity)
+        self.plc = plc
+        self.connected = True
+        self._log_cache = None
 
     def close(self):
         try:
@@ -102,11 +119,16 @@ class PLCSource:
         if self.plc is None:
             raise ConnectionError("Non connecté")
         std, sc = self._tag_lists()
-        names = list(std.values()) + list(sc.values())
+        serial = self.cfg.is_serial
+        # En série, la structure DNET_Log n'est pas lisible d'un bloc: lecture membre par membre (avec cache).
+        names = [n for k, n in std.items() if not (serial and k == "log")] + list(sc.values())
         t0 = time.monotonic()
         res = self.plc.read(*names)
         if not isinstance(res, list):
             res = [res]
+        if serial:
+            from .df1 import Tag as _Tag
+            res.insert(list(std).index("log"), _Tag(std["log"], None, None, "structure non lue en série"))
         # pycomm3 retourne les résultats dans l'ordre des tags demandés.
         by_key = {k: res[i] for i, k in enumerate(list(std) + list(sc))}
         latency = (time.monotonic() - t0) * 1000
@@ -150,12 +172,25 @@ class PLCSource:
             except Exception:
                 raw = None
         if raw is None:
-            raw = self._read_log_members()
+            raw = self._read_log_cached(snap) if serial else self._read_log_members()
         if raw is None:
             missing.append(self.cfg.tag("DNET_Log"))
         snap.log = raw
         snap.missing = missing
         return snap
+
+    def _read_log_cached(self, snap: Snapshot) -> Optional[list]:
+        """Liaison série: 100 lectures pour le journal seraient trop lentes à chaque cycle. On ne le
+        relit que si quelque chose a changé (index, compteurs, état des noeuds) ou toutes les 30 s."""
+        sig = (snap.log_idx, tuple(snap.counts or ()), snap.any_fault, tuple(snap.device_status or ()))
+        now = time.monotonic()
+        c = self._log_cache
+        if c is not None and c[0] == sig and now - c[1] < self.LOG_REFRESH_S:
+            return c[2]
+        raw = self._read_log_members()
+        if raw is not None:
+            self._log_cache = (sig, now, raw)
+        return raw
 
     def _read_status_register_fallback(self, snap: Snapshot, sc: dict):
         """Si la lecture bit par bit échoue, tente de lire StatusRegister comme structure."""
@@ -205,8 +240,9 @@ class PLCSource:
 def describe_error(e: Exception) -> str:
     """Message d'erreur lisible pour l'UI."""
     raw = f"{type(e).__name__}: {e}"
-    if isinstance(e, PermissionError):
-        return raw
+    if isinstance(e, PermissionError) or any(k in str(e) for k in ("Impossible d'ouvrir", "Pas de réponse",
+                                                                       "Port série", "pyserial")):
+        return raw          # message série déjà explicite
     if isinstance(e, (ConnectionError, OSError, TimeoutError)) or "failed to open" in str(e) \
             or type(e).__name__ == "CommError":
         return ("Connexion à l'automate impossible (vérifier l'IP, cpu_slot, le câble/la switch "

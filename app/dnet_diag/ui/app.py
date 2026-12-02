@@ -96,8 +96,10 @@ class App(ctk.CTk):
         # 1. Barre de connexion
         bar = ctk.CTkFrame(self, corner_radius=8)
         bar.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 6))
-        ctk.CTkLabel(bar, text="Automate (IP) :", font=(FONT, 14)).pack(side="left", padx=(12, 6), pady=10)
-        self.ip_var = tk.StringVar(value="démo" if self.demo else self.cfg.plc_ip)
+        self.lbl_target = ctk.CTkLabel(bar, text="", font=(FONT, 14))
+        self.lbl_target.pack(side="left", padx=(12, 6), pady=10)
+        self.ip_var = tk.StringVar(value="démo" if self.demo else self._target_default())
+        self._refresh_target_label()
         self.ip_entry = ctk.CTkEntry(bar, textvariable=self.ip_var, width=170, font=(FONT, 14),
                                      state="disabled" if self.demo else "normal")
         self.ip_entry.pack(side="left", padx=4)
@@ -216,6 +218,18 @@ class App(ctk.CTk):
         self._code_items = {}
         self._render_codes()
 
+    # ------------------------------------------------------------- cible (IP ou port)
+    def _target_default(self) -> str:
+        return self.cfg.serial_port if self.cfg.is_serial else self.cfg.plc_ip
+
+    def _refresh_target_label(self):
+        if self.demo:
+            self.lbl_target.configure(text="Automate :")
+        elif self.cfg.is_serial:
+            self.lbl_target.configure(text=f"Port série ({self.cfg.baud} bauds) :")
+        else:
+            self.lbl_target.configure(text="Automate (IP) :")
+
     # ---------------------------------------------------------------------- thème
     def _restyle(self):
         apply_tree_style(self, self.mode)
@@ -244,7 +258,8 @@ class App(ctk.CTk):
         else:
             ip = self.ip_var.get().strip()
             if not ip:
-                self._toast("Entrer l'adresse IP de l'automate.", "err")
+                self._toast("Entrer le port série (ex. COM3)." if self.cfg.is_serial
+                            else "Entrer l'adresse IP de l'automate.", "err")
                 return
             src = PLCSource(self.cfg, ip)
         self.queue = queue.Queue()      # file neuve: pas de messages d'une ancienne connexion
@@ -272,7 +287,8 @@ class App(ctk.CTk):
         except Exception as e:
             messagebox.showerror("Config invalide", f"{type(e).__name__}: {e}")
             return
-        self.ip_var.set(self.cfg.plc_ip)
+        self.ip_var.set(self._target_default())
+        self._refresh_target_label()
         was_running = self.poller is not None
         self.disconnect()
         self._toast(f"Config chargée: {Path(path).name}", "ok")

@@ -20,6 +20,19 @@ class Config:
     noeuds: dict = field(default_factory=dict)
     noeuds_scan_list: Optional[list] = None
     path: Optional[Path] = None
+    # Liaison série DF1 (RS-232 / adaptateur USB-série) au lieu d'EtherNet/IP
+    comm: str = "ethernet"              # "ethernet" | "serial"
+    serial_port: str = ""               # ex. "COM3" ou "/dev/ttyUSB0"
+    baud: int = 19200
+    parity: str = "N"                   # N / E / O
+    stop_bits: int = 1
+    df1_crc: bool = False               # False = BCC (défaut Logix), True = CRC
+    df1_dst: int = 1
+    df1_src: int = 0
+
+    @property
+    def is_serial(self) -> bool:
+        return self.comm == "serial"
 
     # ---- noms de tags -------------------------------------------------------
     def tag(self, name: str) -> str:
@@ -42,6 +55,20 @@ class Config:
         return self.noeuds.get(str(mac), "")
 
 
+def _comm(v) -> str:
+    v = str(v).strip().lower()
+    if v not in ("ethernet", "serial"):
+        raise ValueError(f'"comm" doit être "ethernet" ou "serial" (reçu: {v!r})')
+    return v
+
+
+def _parity(v) -> str:
+    v = str(v).strip().upper()[:1] or "N"
+    if v not in ("N", "E", "O"):
+        raise ValueError('"parity" doit être N, E ou O')
+    return v
+
+
 def load_config(path) -> Config:
     p = Path(path)
     with open(p, encoding="utf-8-sig") as f:
@@ -60,5 +87,13 @@ def load_config(path) -> Config:
         noeuds={str(k): str(v) for k, v in (d.get("noeuds") or {}).items()},
         noeuds_scan_list=[int(x) for x in scan] if scan else None,
         path=p,
+        comm=_comm(d.get("comm", "ethernet")),
+        serial_port=str(d.get("serial_port", "") or ""),
+        baud=int(d.get("baud", 19200)),
+        parity=_parity(d.get("parity", "N")),
+        stop_bits=1 if int(d.get("stop_bits", 1)) != 2 else 2,
+        df1_crc=d.get("df1_crc") is True,
+        df1_dst=int(d.get("df1_dst", 1)) & 0xFF,
+        df1_src=int(d.get("df1_src", 0)) & 0xFF,
     )
     return cfg
