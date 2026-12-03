@@ -192,3 +192,48 @@ def test_snapshot_delta_and_description(book):
     assert delta_since(vm, None) == {}
     d = describe_snapshot(snap)
     assert "1 noeud en défaut" in d and "13 fautes comptées" in d and "Arrivé sur place" in d
+
+
+# ------------------------------------------------ noeuds qui « battent », session persistante
+def _fall(node, minute, kind="apparition"):
+    from dnet_diag.analysis import LiveEvent
+    return LiveEvent(datetime(2026, 12, 2, 3, minute, 0), "PC", node, "", kind, "x", 72)
+
+
+def test_flapping_node_hint(book):
+    from dnet_diag.analysis import flapping_nodes
+    evs = [_fall(5, 1), _fall(5, 8), _fall(5, 20), _fall(9, 3), _fall(9, 4), _fall(5, 21, "retour")]
+    assert flapping_nodes(evs) == {5: 3}                         # 9 est tombé 2 fois seulement
+    old = [_fall(5, 1), _fall(5, 2)] + [LiveEventAt(5, datetime(2026, 12, 2, 6, 0, 0))]
+    assert flapping_nodes(old) == {}                             # trop espacées (> 60 min entre la 1re et la dernière)
+    cfg = demo_config()
+    vm = build_view(DemoSource(cfg).read(), cfg, book)
+    hints = diagnose(vm, datetime(*vm.snap.now[:6]), session_events=evs)
+    h = next(h for h in hints if "3 chutes" in h.title)
+    assert h.nodes == [5] and "intermittent" in h.detail and h.level == "warn"
+
+
+def LiveEventAt(node, when):
+    from dnet_diag.analysis import LiveEvent
+    return LiveEvent(when, "PC", node, "", "apparition", "x", 72)
+
+
+def test_detected_nodes_and_event_roundtrip(book):
+    from dnet_diag.analysis import detected_nodes, event_from_dict, event_to_dict
+    cfg = demo_config()
+    vm = build_view(DemoSource(cfg).read(), cfg, book)
+    assert detected_nodes(vm) == [3, 5, 9, 12, 16]               # le scanner (adresse 1) est exclu
+    e = _fall(7, 5)
+    back = event_from_dict(event_to_dict(e))
+    assert back == e
+    assert event_from_dict({"when": "pas une date", "text": "x"}) is None and event_from_dict({}) is None
+
+
+def test_tracker_reset_with_previous_events():
+    from dnet_diag.analysis import SessionTracker, event_to_dict
+    tr = SessionTracker()
+    prev = [event_to_dict(_fall(5, 1)), event_to_dict(_fall(6, 2)), {"when": "mauvais", "text": "x"}]
+    tr.reset(previous=prev)
+    assert [e.node for e in tr.events] == [6, 5]                 # le plus récent d'abord, l'événement invalide est ignoré
+    tr.reset()
+    assert tr.events == []

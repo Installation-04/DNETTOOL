@@ -62,6 +62,8 @@ Aucun fichier à créer ni à copier. Dans l'outil, clique sur **Réglages du cl
 - **Programme**: vide si les tags sont au scope contrôleur; sinon le nom du programme (ex. `MainProgram`), le même que `--program` avec `--tag-scope program`.
 - **Noeuds à afficher** (ex. `3, 16, 20-24`; vide = automatique: statut ≠ 0, fautes comptées ou au journal) et **noms des noeuds** (un par ligne: `16 = VFD convoyeur 2`). Un noeud se renomme aussi depuis son détail.
 - **Autoriser le reset des compteurs**: coché par défaut. Le bouton *Reset compteurs* (seule écriture de l'outil: `DNET_ResetCmd = 1`) demande toujours une confirmation. Décocher pour garder l'outil strictement en lecture seule chez ce client.
+- **Surveillance**: « Empêcher la mise en veille du PC pendant la connexion » (coché par défaut, Windows) pour laisser le portable brancher la nuit. L'onglet *Session* garde ce qui change, par site, même après la fermeture, et le *Diagnostic* signale un noeud qui tombe 3 fois en moins d'une heure.
+- **Noeuds à afficher**: le bouton *Remplir depuis le réseau* (connecté) remplit la liste avec les noeuds que le scanner voit.
 - **Notes du site** et **descriptions des noeuds** (`16 = VFD convoyeur 2 | PowerFlex 525, moteur 5 HP`): texte libre, affiché dans la colonne *Équipement*, le détail du noeud et le rapport PDF.
 
 **Appliquer** enregistre tout: l'application **mémorise chaque site automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Diag`) et le panneau **☰ Clients** à gauche range les sites dans des **dossiers et sous-dossiers** (créer, renommer, déplacer, supprimer, chercher). À l'ouverture, le dernier site revient tout seul.

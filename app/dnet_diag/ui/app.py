@@ -12,8 +12,9 @@ from typing import Optional
 import customtkinter as ctk
 
 from .. import SUPPORTED_STD_VERSION, __version__
-from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, diagnose,
-                        make_snapshot, network_map, node_stats)
+from .. import power
+from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, detected_nodes,
+                        diagnose, event_to_dict, make_snapshot, network_map, node_stats)
 from ..codes import CodeBook
 import re
 
@@ -95,6 +96,8 @@ class App(ctk.CTk):
         self.detail_mac: Optional[int] = None
         self._toast_job = None
         self.tracker = SessionTracker()
+        if self.store is not None and self.site_id:
+            self.tracker.reset(previous=self.store.load_session(self.site_id))
         self._diag_sig = None
         self._map_rects: list = []
 
@@ -234,9 +237,9 @@ class App(ctk.CTk):
     def _build_session_tab(self, tab):
         top = ctk.CTkFrame(tab, fg_color="transparent")
         top.pack(fill="x")
-        ctk.CTkLabel(top, text="Ce qui change pendant la connexion (utile si l'horloge de l'automate n'est pas fiable). "
-                               "Les heures « PC » viennent du portable.", font=(FONT, 12), text_color="gray60",
-                     anchor="w").pack(side="left", padx=4)
+        ctk.CTkLabel(top, text="Ce qui change pendant la connexion, gardé d'une fois à l'autre pour chaque site: laisse le "
+                               "portable branché pour attraper une faute intermittente. Les heures « PC » viennent du portable.",
+                     font=(FONT, 12), text_color="gray60", anchor="w", wraplength=900, justify="left").pack(side="left", padx=4)
         ctk.CTkButton(top, text="Vider", width=80, font=(FONT, 12), fg_color="gray40", hover_color="gray30",
                       command=self._clear_session).pack(side="right", padx=4)
         self.tree_session = make_tree(tab, [
@@ -477,6 +480,7 @@ class App(ctk.CTk):
         self.tracker.reset()
         self._diag_sig = None
         self._load_site_state()
+        self._reset_tracker()
         self._update_title()
         self.store.set_last(iid)
         self._refresh_site_tree(select=iid)
@@ -715,8 +719,10 @@ class App(ctk.CTk):
             new["poll_ms"] = int(t)
         if "write_enabled" in conn:
             new["write_enabled"] = bool(conn["write_enabled"])
+        if "keep_awake" in conn:
+            new["keep_awake"] = bool(conn["keep_awake"])
         reconnect = self.poller is not None and any(
-            getattr(self.cfg, k) != v for k, v in new.items() if k not in ("write_enabled",))
+            getattr(self.cfg, k) != v for k, v in new.items() if k not in ("write_enabled", "keep_awake"))
         self.cfg.client, self.cfg.site = client.strip(), site.strip()
         self.cfg.noeuds, self.cfg.noeuds_desc, self.cfg.noeuds_scan_list = names, descs, scan
         if notes is not None:
@@ -730,6 +736,15 @@ class App(ctk.CTk):
         if reconnect:                      # les réglages de connexion ont changé: on repart sur les nouveaux
             self.disconnect()
             self.connect()
+
+    def _fill_scan_list(self, entry):
+        """Remplit « Noeuds à afficher » avec les noeuds que le scanner voit actuellement."""
+        if not (self.vm and self.vm.snap.connected):
+            self._toast("Connecte l'automate d'abord: la liste est tirée de ce que le scanner voit.", "info")
+            return
+        macs = detected_nodes(self.vm)
+        entry.delete(0, "end")
+        entry.insert(0, format_scan_list(macs))
 
     def open_client_dialog(self):
         if getattr(self, "client_win", None) is not None and self.client_win.winfo_exists():
@@ -793,6 +808,10 @@ class App(ctk.CTk):
 
         title("Noeuds")
         e_scan = field("À afficher", format_scan_list(c.noeuds_scan_list), "ex. 3, 16, 20-24 (vide = automatique)")
+        ctk.CTkButton(sf, text="Remplir depuis le réseau", width=190, height=26, font=(FONT, 12),
+                      fg_color="gray40", hover_color="gray30",
+                      command=lambda: self._fill_scan_list(e_scan)).grid(row=r[0], column=1, sticky="w", padx=6, pady=(0, 3))
+        r[0] += 1
         ctk.CTkLabel(sf, text="Noms et descriptions (un noeud par ligne)", font=(FONT, 13), anchor="nw",
                      wraplength=150, justify="left").grid(row=r[0], column=0, sticky="nw", padx=6, pady=3)
         t_names = ctk.CTkTextbox(sf, font=(FONT, 13), height=190, wrap="none")
@@ -806,6 +825,17 @@ class App(ctk.CTk):
         t_notes = ctk.CTkTextbox(sf, font=(FONT, 13), height=110, wrap="word")
         t_notes.grid(row=r[0], column=0, columnspan=2, sticky="ew", padx=6, pady=3)
         t_notes.insert("1.0", c.notes)
+        r[0] += 1
+
+        title("Surveillance")
+        sw_awake = ctk.CTkSwitch(sf, text="Empêcher la mise en veille du PC pendant la connexion", font=(FONT, 13))
+        sw_awake.grid(row=r[0], column=0, columnspan=2, sticky="w", padx=6, pady=3)
+        if c.keep_awake:
+            sw_awake.select()
+        r[0] += 1
+        ctk.CTkLabel(sf, text="Pour laisser le portable brancher la nuit et attraper une faute intermittente "
+                              "(Windows; l'écran peut s'éteindre).", font=(FONT, 12), text_color="gray60", anchor="w",
+                     wraplength=560, justify="left").grid(row=r[0], column=0, columnspan=2, sticky="w", padx=6)
         r[0] += 1
 
         title("Sécurité")
@@ -827,7 +857,7 @@ class App(ctk.CTk):
                         scan_text=e_scan.get(), comm="serial" if seg.get().startswith("Série") else "ethernet",
                         plc_ip=e_ip.get(), cpu_slot=e_slot.get(), serial_port=e_port.get(), baud=m_baud.get(),
                         parity=m_par.get(), df1_crc=(m_crc.get() == "CRC"), scanner=e_scanner.get(),
-                        program_scope=e_prog.get(), poll_ms=e_poll.get(), write_enabled=bool(sw_write.get()),
+                        program_scope=e_prog.get(), poll_ms=e_poll.get(), write_enabled=bool(sw_write.get()), keep_awake=bool(sw_awake.get()),
                         notes=t_notes.get("1.0", "end"))
 
         def do_apply():
@@ -937,6 +967,8 @@ class App(ctk.CTk):
         self.queue = queue.Queue()      # file neuve: pas de messages d'une ancienne connexion
         self.poller = Poller(src, self.cfg.poll_ms, self.queue)
         self.poller.start()
+        if self.cfg.keep_awake:
+            power.keep_awake(True)                  # surveillance longue: le PC ne se met pas en veille
         self.btn_connect.configure(text="Déconnecter")
         self.lbl_conn.configure(text="● Connexion en cours…", text_color=PALETTES[self.mode]["warn"])
 
@@ -947,12 +979,22 @@ class App(ctk.CTk):
         self.ever_connected = False
         self.btn_connect.configure(text="Connecter")
         self.vm = None
-        self.tracker.reset()
+        power.keep_awake(False)
+        self._reset_tracker()
         self._render(None)
 
+    def _reset_tracker(self):
+        """Repart d'un suivi vide en gardant l'historique de session déjà enregistré pour ce site."""
+        prev = self.store.load_session(self.site_id) if self.store is not None and self.site_id else None
+        self.tracker.reset(previous=prev)
+
     def _on_close(self):
+        if getattr(self, "_closed", False):                 # fermeture déjà faite (double appel sans danger)
+            return
+        self._closed = True
         if self.poller is not None:
             self.poller.stop()
+        power.keep_awake(False)
         self.destroy()
 
     # --------------------------------------------------------------- file de messages
@@ -983,6 +1025,8 @@ class App(ctk.CTk):
         else:
             self.vm = build_view(snap, self.cfg, self.book)
         new = self.tracker.update(self.vm)
+        if new and self.store is not None and self.site_id:
+            self.store.append_session(self.site_id, [event_to_dict(e) for e in new])
         appeared = [e for e in new if e.kind == "apparition"]
         if appeared:
             nodes = ", ".join(str(e.node) for e in appeared)
@@ -1270,6 +1314,8 @@ class App(ctk.CTk):
 
     def _clear_session(self):
         self.tracker.events.clear()
+        if self.store is not None and self.site_id:
+            self.store.clear_session(self.site_id)
         self._render_session()
 
     def _render_stats(self, vm):
@@ -1284,7 +1330,7 @@ class App(ctk.CTk):
         sync_tree(self.tree_stats, items)
 
     def _render_diag(self, vm):
-        hints = diagnose(vm) if vm else []
+        hints = diagnose(vm, session_events=self.tracker.events) if vm else []
         sig = tuple((h.level, h.title, h.detail) for h in hints)
         if sig == self._diag_sig:
             return
@@ -1462,6 +1508,15 @@ class App(ctk.CTk):
                 lines.append(f"Faute active depuis le {format_dt(row.active_event.time_on)} "
                              f"({format_duration(row.duration)}).")
         lines.append(f"Fautes comptées depuis le dernier reset : {row.count if row.count is not None else '—'}")
+        past = [e for e in (self.vm.events if self.vm else []) if e.node == row.mac][:5]
+        live = [e for e in self.tracker.events if e.node == row.mac][:5]
+        if past or live:
+            lines += ["", "Historique de ce noeud :"]
+            for e in past:
+                lines.append(f"  Journal: {format_dt(e.time_on)} → " + ("toujours actif" if e.active else format_dt(e.time_off))
+                             + f"  (code {e.code}, {format_duration(e.duration) if e.duration else 'durée inconnue'})")
+            for e in live:
+                lines.append(f"  Session: {e.when:%Y-%m-%d %H:%M:%S} ({e.source}) {e.text}")
         self.detail_txt.configure(state="normal")
         self.detail_txt.delete("1.0", "end")
         self.detail_txt.insert("1.0", "\n".join(lines))

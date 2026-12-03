@@ -180,3 +180,17 @@ def test_summary_and_pdf_include_hints(tmp_path, book):
 
 def test_counters_reset_is_available_by_default():
     assert Config().write_enabled is True
+
+
+def test_keep_awake_default_and_roundtrip():
+    from dnet_diag.config import config_from_dict, config_to_dict
+    assert Config().keep_awake is True
+    d = config_to_dict(Config(keep_awake=False))
+    assert config_from_dict(d).keep_awake is False and config_from_dict({}).keep_awake is True
+
+
+def test_power_is_a_noop_outside_windows(monkeypatch):
+    import sys
+    from dnet_diag import power
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert power.keep_awake(True) is False and power.keep_awake(False) is False

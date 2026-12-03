@@ -388,3 +388,79 @@ def test_automatic_backup_is_made_at_startup(book, tmp_path):
     _pump(a, 0.3)
     assert len(store.list_backups()) == 1
     a._on_close()
+
+
+# ------------------------------------------------ surveillance longue: session persistante, veille, historique noeud
+def test_session_events_survive_a_restart_and_flapping_is_flagged(real_app, book):
+    from dnet_diag.ui.app import App
+    a, store = real_app, real_app.store_ref
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.connect()
+    _pump(a, 2.0)
+    src = a.poller.source
+    orig = src.read
+    state = {"down": False}
+
+    def flap():
+        s = orig()
+        if state["down"]:
+            s.device_status[5] = 72
+        return s
+    src.read = flap
+    for _ in range(3):                                       # le noeud 5 tombe et revient 3 fois
+        state["down"] = True
+        _pump(a, 2.2)
+        state["down"] = False
+        _pump(a, 2.2)
+    texts = [a.tree_session.item(i, "values")[4] for i in a.tree_session.get_children()]
+    assert sum("Passe en défaut" in t for t in texts) == 3
+    assert "3 chutes" in a.txt_diag.get("1.0", "end")        # piste « intermittent »
+    saved = store.load_session(a.site_id)
+    assert sum(e["kind"] == "apparition" for e in saved) == 3
+    site, cfg = a.site_id, a.cfg
+    a._on_close()
+    from dnet_diag.demo import DemoSource
+    b = App(store.site_config(site), book, demo=False, store=store, source_factory=lambda c: DemoSource(c))
+    _pump(b, 0.4)
+    prev = [b.tree_session.item(i, "values")[4] for i in b.tree_session.get_children()]
+    assert sum("Passe en défaut" in t for t in prev) == 3     # relu depuis le disque au démarrage
+    b._clear_session()
+    assert store.load_session(site) == [] and b.tree_session.get_children() == ()
+    b._on_close()
+
+
+def test_keep_awake_follows_the_connection(real_app, monkeypatch):
+    from dnet_diag import power
+    calls = []
+    monkeypatch.setattr(power, "keep_awake", lambda on: calls.append(on) or True)
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1", keep_awake=True)
+    a.connect()
+    _pump(a, 1.0)
+    a.disconnect()
+    assert calls[0] is True and calls[-1] is False
+    calls.clear()
+    a.apply_client_settings("ACME", "", "", "", keep_awake=False)
+    a.connect()
+    _pump(a, 1.0)
+    assert True not in calls                                   # désactivé pour ce site
+    a.disconnect()
+
+
+def test_node_detail_shows_its_history_and_fill_scan_list(real_app):
+    import customtkinter as ctk
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.connect()
+    _pump(a, 2.0)
+    a._show_node("n16")
+    _pump(a, 0.5)
+    txt = a.detail_txt.get("1.0", "end")
+    assert "Historique de ce noeud" in txt and "Journal:" in txt and "toujours actif" in txt
+    entry = ctk.CTkEntry(a)
+    a._fill_scan_list(entry)
+    assert entry.get() == "3, 5, 9, 12, 16"
+    a.disconnect()
+    entry2 = ctk.CTkEntry(a)
+    a._fill_scan_list(entry2)                                  # pas connecté: simple message
+    assert entry2.get() == ""

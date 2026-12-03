@@ -196,3 +196,27 @@ def test_auto_backup_once_a_day_and_rotation(tmp_path):
     # une sauvegarde automatique se restaure comme n'importe quelle sauvegarde
     other = ProfileStore(tmp_path / "autre")
     assert other.import_all(st.list_backups()[0]) == 1
+
+
+def test_session_log_persists_rotates_and_is_cleaned_up(tmp_path):
+    st = ProfileStore(tmp_path)
+    s = st.create_site(cfg("ACME"))
+    assert st.load_session(s) == [] and st.load_session(None) == []
+    ev = lambda i: {"when": f"2026-12-02 10:00:{i % 60:02d}", "source": "PC", "node": i % 64, "name": "",
+                    "kind": "apparition", "text": f"évén. {i}", "code": 72}
+    st.append_session(s, [ev(1), ev(2)])
+    st.append_session(s, [ev(3)])
+    assert [e["text"] for e in st.load_session(s)] == ["évén. 1", "évén. 2", "évén. 3"]
+    assert [e["text"] for e in ProfileStore(tmp_path).load_session(s, limit=2)] == ["évén. 2", "évén. 3"]
+    with open(st.session_file(s), "a", encoding="utf-8") as f:                 # ligne corrompue: ignorée
+        f.write("{pas du json\n")
+    assert len(st.load_session(s)) == 3
+    st.append_session(s, [ev(i) for i in range(5100)])                         # rotation au-delà de 5000 lignes
+    assert len(st.session_file(s).read_text(encoding="utf-8").splitlines()) <= 3004
+    st.append_session("inconnu", [ev(1)])                                      # site inexistant: ignoré
+    assert not st.session_file("inconnu").exists()
+    st.clear_session(s)
+    assert st.load_session(s) == []
+    st.append_session(s, [ev(1)])
+    st.delete(s)
+    assert not st.session_file(s).exists()                                     # supprimé avec le site

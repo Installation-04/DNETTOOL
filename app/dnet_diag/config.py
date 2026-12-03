@@ -24,6 +24,7 @@ class Config:
     path: Optional[Path] = None
     noeuds_desc: dict = field(default_factory=dict)   # MAC -> description / équipement (texte libre)
     notes: str = ""                                    # notes sur le site (texte libre)
+    keep_awake: bool = True                             # empêcher la veille du PC pendant la connexion (Windows)
     # Liaison série DF1 (RS-232 / adaptateur USB-série) au lieu d'EtherNet/IP
     comm: str = "ethernet"              # "ethernet" | "serial"
     serial_port: str = ""               # ex. "COM3" ou "/dev/ttyUSB0"
@@ -178,7 +179,7 @@ def config_to_dict(cfg: Config) -> dict:
         "write_enabled": cfg.write_enabled, "noeuds": dict(cfg.noeuds), "noeuds_scan_list": cfg.noeuds_scan_list,
         "comm": cfg.comm, "serial_port": cfg.serial_port, "baud": cfg.baud, "parity": cfg.parity,
         "stop_bits": cfg.stop_bits, "df1_crc": cfg.df1_crc, "df1_dst": cfg.df1_dst, "df1_src": cfg.df1_src,
-        "noeuds_desc": dict(cfg.noeuds_desc), "notes": cfg.notes,
+        "noeuds_desc": dict(cfg.noeuds_desc), "notes": cfg.notes, "keep_awake": cfg.keep_awake,
     }
 
 
@@ -229,5 +230,6 @@ def config_from_dict(d: dict, p: Optional[Path] = None) -> Config:
         df1_src=int(d.get("df1_src", 0)) & 0xFF,
         noeuds_desc={str(k): str(v) for k, v in (d.get("noeuds_desc") or {}).items()},
         notes=str(d.get("notes", "") or ""),
+        keep_awake=d.get("keep_awake", True) is not False,
     )
     return cfg

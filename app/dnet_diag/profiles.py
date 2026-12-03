@@ -209,6 +209,7 @@ class ProfileStore:
         gone = {iid} | self.descendants(iid)
         for g in gone:
             self.items.pop(g, None)
+            self.clear_session(g)
         if self._data.get("last") in gone:
             self._data["last"] = ""
         self._write()
@@ -284,6 +285,53 @@ class ProfileStore:
     def last_snapshot(self, iid: Optional[str]) -> Optional[dict]:
         snaps = self.snapshots(iid) if iid else []
         return snaps[-1] if snaps else None
+
+    # ------------------------------------- journal de session persistant (survit à la fermeture)
+    SESSION_MAX_LINES = 5000
+    SESSION_KEEP_LINES = 3000
+
+    def session_file(self, iid: str) -> Path:
+        return self.dir / "sessions" / f"{iid}.jsonl"
+
+    def append_session(self, iid: str, events: list):
+        """Ajoute des événements (dicts) à la fin du journal de session du site."""
+        if not events or iid not in self.items:
+            return
+        f = self.session_file(iid)
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with open(f, "a", encoding="utf-8") as fh:
+                for e in events:
+                    fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+            lines = f.read_text(encoding="utf-8").splitlines()
+            if len(lines) > self.SESSION_MAX_LINES:
+                f.write_text("\n".join(lines[-self.SESSION_KEEP_LINES:]) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+
+    def load_session(self, iid: Optional[str], limit: int = 500) -> list:
+        """Derniers événements enregistrés (du plus ancien au plus récent). Les lignes illisibles sont ignorées."""
+        if not iid:
+            return []
+        try:
+            lines = self.session_file(iid).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        out = []
+        for ln in lines[-limit:]:
+            try:
+                d = json.loads(ln)
+                if isinstance(d, dict) and "when" in d and "text" in d:
+                    out.append(d)
+            except ValueError:
+                continue
+        return out
+
+    def clear_session(self, iid: str):
+        try:
+            self.session_file(iid).unlink(missing_ok=True)
+        except OSError:
+            pass
 
     # ------------------------------------------------- sauvegardes automatiques (une par jour)
     @property
