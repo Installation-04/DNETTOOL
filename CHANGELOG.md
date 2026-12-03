@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.1.0-beta.4] - 2026-12-03
+
 - Langue : toutes les boîtes de dialogue de confirmation et de saisie sont maintenant en français (« Oui/Non », « Annuler »…), au lieu de celles du système qui suivent la langue de Windows; le README affiché par défaut sur GitHub est en français (`README.en.md` pour l'anglais).
 
 - Organisation : panneau **Clients et sites** avec dossiers et sous-dossiers (créer, renommer, déplacer, supprimer, chercher par nom, IP, noeud ou note); chaque site garde ses réglages, ses notes, ses descriptions de noeuds et son historique. Les anciens clients sont repris automatiquement.
