@@ -172,3 +172,68 @@ def test_node_stats(book):
 
 def test_bar():
     assert bar(5, 10, 20) == "█" * 10 and bar(0, 10) == "" and bar(1, 1000, 20) == "█"
+
+
+# --------------------------------------------------------------- visites enregistrées
+def test_snapshot_delta_and_description(book):
+    from dnet_diag.analysis import delta_since, describe_snapshot, make_snapshot
+    cfg = demo_config()
+    s = DemoSource(cfg).read()
+    vm = build_view(s, cfg, book)
+    snap = make_snapshot(vm, "  Arrivé sur place  ", PC)
+    assert snap["when"] == "2026-12-02 10:32:00" and snap["faulted"] == [{"mac": 16, "code": 78, "nom": "VFD convoyeur 2"}]
+    assert snap["counts"]["16"] == 7 and "12" not in snap["counts"] and snap["note"] == "Arrivé sur place"
+    assert delta_since(vm, snap) == {}
+    s2 = DemoSource(cfg).read()
+    s2.counts[16] = 10
+    s2.counts[12] = 2
+    s2.counts[3] = 0                                                  # remis à zéro depuis la visite
+    assert delta_since(build_view(s2, cfg, book), snap) == {16: 3, 12: 2, 3: -2}
+    assert delta_since(vm, None) == {}
+    d = describe_snapshot(snap)
+    assert "1 noeud en défaut" in d and "13 fautes comptées" in d and "Arrivé sur place" in d
+
+
+# ------------------------------------------------ noeuds qui « battent », session persistante
+def _fall(node, minute, kind="apparition"):
+    from dnet_diag.analysis import LiveEvent
+    return LiveEvent(datetime(2026, 12, 2, 3, minute, 0), "PC", node, "", kind, "x", 72)
+
+
+def test_flapping_node_hint(book):
+    from dnet_diag.analysis import flapping_nodes
+    evs = [_fall(5, 1), _fall(5, 8), _fall(5, 20), _fall(9, 3), _fall(9, 4), _fall(5, 21, "retour")]
+    assert flapping_nodes(evs) == {5: 3}                         # 9 est tombé 2 fois seulement
+    old = [_fall(5, 1), _fall(5, 2)] + [LiveEventAt(5, datetime(2026, 12, 2, 6, 0, 0))]
+    assert flapping_nodes(old) == {}                             # trop espacées (> 60 min entre la 1re et la dernière)
+    cfg = demo_config()
+    vm = build_view(DemoSource(cfg).read(), cfg, book)
+    hints = diagnose(vm, datetime(*vm.snap.now[:6]), session_events=evs)
+    h = next(h for h in hints if "3 chutes" in h.title)
+    assert h.nodes == [5] and "intermittent" in h.detail and h.level == "warn"
+
+
+def LiveEventAt(node, when):
+    from dnet_diag.analysis import LiveEvent
+    return LiveEvent(when, "PC", node, "", "apparition", "x", 72)
+
+
+def test_detected_nodes_and_event_roundtrip(book):
+    from dnet_diag.analysis import detected_nodes, event_from_dict, event_to_dict
+    cfg = demo_config()
+    vm = build_view(DemoSource(cfg).read(), cfg, book)
+    assert detected_nodes(vm) == [3, 5, 9, 12, 16]               # le scanner (adresse 1) est exclu
+    e = _fall(7, 5)
+    back = event_from_dict(event_to_dict(e))
+    assert back == e
+    assert event_from_dict({"when": "pas une date", "text": "x"}) is None and event_from_dict({}) is None
+
+
+def test_tracker_reset_with_previous_events():
+    from dnet_diag.analysis import SessionTracker, event_to_dict
+    tr = SessionTracker()
+    prev = [event_to_dict(_fall(5, 1)), event_to_dict(_fall(6, 2)), {"when": "mauvais", "text": "x"}]
+    tr.reset(previous=prev)
+    assert [e.node for e in tr.events] == [6, 5]                 # le plus récent d'abord, l'événement invalide est ignoré
+    tr.reset()
+    assert tr.events == []

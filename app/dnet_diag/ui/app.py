@@ -1,33 +1,36 @@
 """Fenêtre principale (CustomTkinter + ttk.Treeview)."""
 from __future__ import annotations
 
+import os
 import queue
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 from typing import Optional
 
 import customtkinter as ctk
 
 from .. import SUPPORTED_STD_VERSION, __version__
-from ..analysis import SessionTracker, bar, clock_issue, diagnose, network_map, node_stats
+from .. import power
+from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, detected_nodes,
+                        diagnose, event_to_dict, make_snapshot, network_map, node_stats)
 from ..codes import CodeBook
 import re
 
-from ..config import (Config, format_scan_list, load_config, parse_node_names, parse_scan_list,
-                      save_config)
+from ..config import (Config, format_node_entries, format_scan_list, load_config, parse_node_entries,
+                      parse_scan_list, save_config)
 from ..decoders import ETAT_LABELS, format_dt, format_duration
 from ..demo import DemoSource
 from ..export import counters_csv, journal_csv, pdf_report, session_csv, summary_text
 from ..models import STATUS_BITS, Snapshot
 from ..plc_client import PLCSource, Poller
-from ..profiles import NO_NAME, ProfileStore
+from ..profiles import NO_NAME, ProfileStore, site_label
 from ..view import ViewModel, build_view
+from .dialogs import ask_string, ask_yes_no
 from .theme import PALETTES, apply_tree_style, configure_row_tags
 
 FONT = "Segoe UI"
-NEW_CLIENT = "＋ Nouveau client…"
 CATEGORIES = {"noeud": "Noeud", "reseau": "Réseau", "scanner": "Scanner", "etat": "État"}
 SEVERITES = {"ok": "Normal", "info": "Information", "avert": "Avertissement", "faute": "Faute"}
 BIT_FAULT_IF_SET = {"Fault", "DeviceFailure", "CommFailure", "DupNodeFail", "DisableNetwork"}
@@ -66,18 +69,25 @@ def make_tree(parent, columns: list) -> ttk.Treeview:
 
 class App(ctk.CTk):
     def __init__(self, cfg: Config, book: CodeBook, demo: bool = False,
-                 theme: str = "dark", autoconnect: bool = False, store: Optional[ProfileStore] = None):
+                 theme: str = "dark", autoconnect: bool = False, store: Optional[ProfileStore] = None,
+                 source_factory=None):
         super().__init__()
         self.cfg = cfg
         self.book = book
         self.demo = demo
         self.store = None if demo else store
-        self._profile_name: Optional[str] = (self.store.key_for(cfg) if self.store and cfg.client else None)
+        self.source_factory = source_factory          # remplace PLCSource (tests, captures d'écran)
+        self.site_id: Optional[str] = self.store.last() if self.store else None
+        self.current_folder: Optional[str] = (self.store.get_item(self.site_id) or {}).get("parent") if self.site_id else None
+        self._last_visit: Optional[dict] = self.store.last_snapshot(self.site_id) if self.store else None
         self.mode = theme if theme in ("dark", "light") else "dark"
         ctk.set_appearance_mode(self.mode)
         self._update_title()
-        self.geometry("1240x800")
-        self.minsize(1000, 660)
+        want_w = 1500 if self.store else 1240
+        w = min(want_w, max(1000, self.winfo_screenwidth() - 40))
+        h = min(800, max(600, self.winfo_screenheight() - 90))
+        self.geometry(f"{w}x{h}")
+        self.minsize(min(1100 if self.store else 1000, w), 560)
 
         self.queue: "queue.Queue" = queue.Queue()
         self.poller: Optional[Poller] = None
@@ -87,11 +97,16 @@ class App(ctk.CTk):
         self.detail_mac: Optional[int] = None
         self._toast_job = None
         self.tracker = SessionTracker()
+        if self.store is not None and self.site_id:
+            self.tracker.reset(previous=self.store.load_session(self.site_id))
         self._diag_sig = None
         self._map_rects: list = []
 
+        if self.store is not None:
+            self.store.auto_backup()                      # une copie de sécurité par jour, sans rien demander
         self._build()
-        self._refresh_profile_menu()
+        self._refresh_site_tree()
+        self._update_site_label()
         self._restyle()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(150, self._drain)
@@ -102,44 +117,38 @@ class App(ctk.CTk):
     # ------------------------------------------------------------------ construction
     def _build(self):
         self.configure(fg_color=PALETTES[self.mode]["bg"])
-        self.grid_columnconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=0)
+        self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(2, weight=1)
+        self._build_sidebar()
 
         # 1. Barre de connexion
         bar = ctk.CTkFrame(self, corner_radius=8)
-        bar.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 6))
-        ctk.CTkLabel(bar, text="Client :", font=(FONT, 14)).pack(side="left", padx=(12, 4), pady=10)
-        self.profile_var = tk.StringVar()
-        self.profile_menu = ctk.CTkOptionMenu(bar, variable=self.profile_var, values=[NO_NAME], width=190,
-                                              font=(FONT, 14), dynamic_resizing=False,
-                                              command=self._on_profile_select,
-                                              state="disabled" if self.demo else "normal")
-        self.profile_menu.pack(side="left", padx=(0, 10))
+        bar.grid(row=0, column=1, sticky="ew", padx=12, pady=(12, 6))
+        self.btn_sidebar = ctk.CTkButton(bar, text="☰ Clients", width=100, font=(FONT, 13, "bold"),
+                                         fg_color="gray40", hover_color="gray30", command=self.toggle_sidebar)
+        if self.store is not None:
+            self.btn_sidebar.pack(side="left", padx=(12, 6), pady=10)
+        self.lbl_site = ctk.CTkLabel(bar, text="", font=(FONT, 14, "bold"), anchor="w")
+        self.lbl_site.pack(side="left", padx=(8 if self.store is None else 2, 10))
         self.lbl_target = ctk.CTkLabel(bar, text="", font=(FONT, 14))
         self.lbl_target.pack(side="left", padx=(4, 6), pady=10)
         self.ip_var = tk.StringVar(value="démo" if self.demo else self._target_default())
         self._refresh_target_label()
-        self.ip_entry = ctk.CTkEntry(bar, textvariable=self.ip_var, width=170, font=(FONT, 14),
+        self.ip_entry = ctk.CTkEntry(bar, textvariable=self.ip_var, width=140, font=(FONT, 14),
                                      state="disabled" if self.demo else "normal")
         self.ip_entry.pack(side="left", padx=4)
-        self.btn_connect = ctk.CTkButton(bar, text="Connecter", width=120, font=(FONT, 14, "bold"),
+        self.btn_connect = ctk.CTkButton(bar, text="Connecter", width=112, font=(FONT, 14, "bold"),
                                          command=self.toggle_connect)
         self.btn_connect.pack(side="left", padx=8)
         self.lbl_conn = ctk.CTkLabel(bar, text="● Non connecté", font=(FONT, 14), anchor="w")
         self.lbl_conn.pack(side="left", padx=10)
-        self.theme_switch = ctk.CTkSwitch(bar, text="Mode sombre", font=(FONT, 13),
-                                          command=self.toggle_theme)
-        self.theme_switch.pack(side="right", padx=12)
-        self.sound_switch = ctk.CTkSwitch(bar, text="Alerte sonore", font=(FONT, 13))
-        self.sound_switch.pack(side="right", padx=8)
-        if self.mode == "dark":
-            self.theme_switch.select()
-        ctk.CTkButton(bar, text="Réglages du client…", width=170, font=(FONT, 13, "bold"),
+        ctk.CTkButton(bar, text="Réglages…", width=110, font=(FONT, 13, "bold"),
                       command=self.open_client_dialog).pack(side="right", padx=4)
 
         # 2. Bandeau d'état global
         self.banner = ctk.CTkFrame(self, corner_radius=10, height=96)
-        self.banner.grid(row=1, column=0, sticky="ew", padx=12, pady=6)
+        self.banner.grid(row=1, column=1, sticky="ew", padx=12, pady=6)
         self.banner.grid_propagate(False)
         self.banner.grid_columnconfigure(0, weight=1)
         self.banner.grid_rowconfigure(0, weight=1)
@@ -156,25 +165,34 @@ class App(ctk.CTk):
 
         # 3. Onglets
         self.tabs = ctk.CTkTabview(self, corner_radius=8)
-        self.tabs.grid(row=2, column=0, sticky="nsew", padx=12, pady=6)
+        self.tabs.grid(row=2, column=1, sticky="nsew", padx=12, pady=6)
         self.tabs._segmented_button.configure(font=(FONT, 14, "bold"))
-        for name in ("Noeuds", "Réseau", "Journal", "Session", "Statistiques", "Diagnostic", "Scanner", "Codes"):
+        for name in ("Noeuds", "Réseau", "Journal", "Session", "Statistiques", "Historique", "Diagnostic", "Scanner", "Codes"):
             self.tabs.add(name)
         self._build_nodes_tab(self.tabs.tab("Noeuds"))
         self._build_map_tab(self.tabs.tab("Réseau"))
         self._build_journal_tab(self.tabs.tab("Journal"))
         self._build_session_tab(self.tabs.tab("Session"))
         self._build_stats_tab(self.tabs.tab("Statistiques"))
+        self._build_history_tab(self.tabs.tab("Historique"))
         self._build_diag_tab(self.tabs.tab("Diagnostic"))
         self._build_scanner_tab(self.tabs.tab("Scanner"))
         self._build_codes_tab(self.tabs.tab("Codes"))
 
         # 4. Barre d'actions + messages
         foot = ctk.CTkFrame(self, corner_radius=8)
-        foot.grid(row=3, column=0, sticky="ew", padx=12, pady=(6, 12))
+        foot.grid(row=3, column=1, sticky="ew", padx=12, pady=(6, 12))
         foot.grid_columnconfigure(0, weight=1)
         btns = ctk.CTkFrame(foot, fg_color="transparent")
         btns.grid(row=0, column=0, sticky="w", padx=8, pady=8)
+        opts = ctk.CTkFrame(foot, fg_color="transparent")
+        opts.grid(row=0, column=1, sticky="e", padx=8, pady=8)
+        self.sound_switch = ctk.CTkSwitch(opts, text="Alerte sonore", font=(FONT, 13))
+        self.sound_switch.pack(side="left", padx=8)
+        self.theme_switch = ctk.CTkSwitch(opts, text="Mode sombre", font=(FONT, 13), command=self.toggle_theme)
+        self.theme_switch.pack(side="left", padx=8)
+        if self.mode == "dark":
+            self.theme_switch.select()
         for text, cmd in (("CSV journal", self.export_journal), ("CSV compteurs", self.export_counters),
                           ("CSV session", self.export_session),
                           ("Rapport PDF", self.export_pdf), ("Copier résumé", self.copy_summary)):
@@ -187,7 +205,7 @@ class App(ctk.CTk):
         self.lbl_reset_hint = ctk.CTkLabel(btns, text="", font=(FONT, 12), text_color="gray60")
         self.lbl_reset_hint.pack(side="left", padx=6)
         self.lbl_msg = ctk.CTkLabel(foot, text="", font=(FONT, 13), anchor="w", justify="left", wraplength=1100)
-        self.lbl_msg.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 8))
+        self.lbl_msg.grid(row=1, column=0, columnspan=2, sticky="ew", padx=14, pady=(0, 8))
 
     def _build_nodes_tab(self, tab):
         top = ctk.CTkFrame(tab, fg_color="transparent")
@@ -197,10 +215,10 @@ class App(ctk.CTk):
         self.only_faults.pack(side="left", padx=4, pady=(0, 4))
         self.lbl_nodes_hint = ctk.CTkLabel(tab, text="", font=(FONT, 13), anchor="w")
         self.tree_nodes = make_tree(tab, [
-            ("etat", "État", 140, "w", False), ("mac", "MAC ID", 95, "center", False),
-            ("nom", "Nom", 200, "w", False), ("code", "Code", 75, "center", False),
-            ("desc", "Description", 340, "w", True), ("cnt", "Fautes", 85, "center", False),
-            ("duree", "Durée faute active", 190, "center", False)])
+            ("etat", "État", 135, "w", False), ("mac", "MAC ID", 85, "center", False),
+            ("nom", "Nom", 170, "w", False), ("equip", "Équipement", 190, "w", False),
+            ("code", "Code", 70, "center", False), ("desc", "Description du code", 280, "w", True),
+            ("cnt", "Fautes", 75, "center", False), ("duree", "Durée faute active", 170, "center", False)])
         self.tree_nodes.bind("<ButtonRelease-1>", self._on_node_click)
         self.tree_nodes.bind("<Return>", self._on_node_key)
         ctk.CTkLabel(tab, text="Cliquer sur un noeud pour voir la cause probable et les actions recommandées.",
@@ -220,9 +238,9 @@ class App(ctk.CTk):
     def _build_session_tab(self, tab):
         top = ctk.CTkFrame(tab, fg_color="transparent")
         top.pack(fill="x")
-        ctk.CTkLabel(top, text="Ce qui change pendant la connexion (utile si l'horloge de l'automate n'est pas fiable). "
-                               "Les heures « PC » viennent du portable.", font=(FONT, 12), text_color="gray60",
-                     anchor="w").pack(side="left", padx=4)
+        ctk.CTkLabel(top, text="Ce qui change pendant la connexion, gardé d'une fois à l'autre pour chaque site: laisse le "
+                               "portable branché pour attraper une faute intermittente. Les heures « PC » viennent du portable.",
+                     font=(FONT, 12), text_color="gray60", anchor="w", wraplength=900, justify="left").pack(side="left", padx=4)
         ctk.CTkButton(top, text="Vider", width=80, font=(FONT, 12), fg_color="gray40", hover_color="gray30",
                       command=self._clear_session).pack(side="right", padx=4)
         self.tree_session = make_tree(tab, [
@@ -233,12 +251,32 @@ class App(ctk.CTk):
     def _build_stats_tab(self, tab):
         self.tree_stats = make_tree(tab, [
             ("mac", "Noeud", 70, "center", False), ("nom", "Nom", 170, "w", False),
-            ("cnt", "Fautes", 70, "center", False), ("bar", "Répartition", 200, "w", False),
-            ("jr", "Au journal", 95, "center", False), ("avg", "Durée moyenne", 125, "center", False),
+            ("cnt", "Fautes", 65, "center", False), ("dv", "Depuis la visite", 120, "center", False),
+            ("bar", "Répartition", 170, "w", False), ("jr", "Au journal", 90, "center", False), ("avg", "Durée moyenne", 125, "center", False),
             ("tot", "Durée totale", 115, "center", False), ("last", "Dernière faute", 175, "center", True)])
         ctk.CTkLabel(tab, text="Fautes comptées depuis le dernier reset; durées calculées sur les fautes terminées "
                                "du journal (heures non fiables exclues).", font=(FONT, 12), text_color="gray60",
                      anchor="w").pack(fill="x", padx=4, pady=(4, 0))
+
+    def _build_history_tab(self, tab):
+        top = ctk.CTkFrame(tab, fg_color="transparent")
+        top.pack(fill="x")
+        ctk.CTkButton(top, text="Enregistrer l'état actuel (visite)", width=230, font=(FONT, 13, "bold"),
+                      command=self.save_visit).pack(side="left", padx=(4, 6))
+        ctk.CTkButton(top, text="Ajouter une note", width=150, font=(FONT, 13, "bold"),
+                      command=self.add_note).pack(side="left", padx=6)
+        ctk.CTkButton(top, text="Supprimer", width=100, font=(FONT, 13), fg_color="gray40", hover_color="gray30",
+                      command=self.delete_history_entry).pack(side="right", padx=4)
+        self.lbl_history_hint = ctk.CTkLabel(tab, text="", font=(FONT, 12), text_color="gray60", anchor="w")
+        self.lbl_history_hint.pack(fill="x", padx=4)
+        self.tree_history = make_tree(tab, [
+            ("t", "Date", 190, "center", False), ("type", "Type", 90, "center", False),
+            ("txt", "Contenu", 700, "w", True)])
+        self.tree_history.bind("<<TreeviewSelect>>", self._on_history_select)
+        self.txt_history = ctk.CTkTextbox(tab, height=110, font=(FONT, 13), wrap="word")
+        self.txt_history.pack(fill="x", pady=(6, 0))
+        self.txt_history.configure(state="disabled")
+        self._history_items: dict = {}
 
     def _build_diag_tab(self, tab):
         ctk.CTkLabel(tab, text="Pistes à vérifier sur place, déduites de l'état du réseau. Ce ne sont pas des conclusions.",
@@ -294,52 +332,335 @@ class App(ctk.CTk):
         self.title(f"DNET Diag {__version__}" + (f" — {who}" if who else " — Diagnostic DeviceNet")
                    + ("  [MODE DÉMO]" if self.demo else ""))
 
-    # ------------------------------------------------ clients mémorisés (aucun fichier à gérer)
-    def _persist(self, replace: Optional[str] = None):
-        """Mémorise automatiquement les réglages du client courant (dossier de données de l'utilisateur)."""
+    # ------------------------------------------- dossiers, clients et sites (mémorisés automatiquement)
+    def _build_sidebar(self):
+        self.sidebar = ctk.CTkFrame(self, corner_radius=8, width=320)
+        self.sidebar.grid(row=0, column=0, rowspan=4, sticky="ns", padx=(12, 0), pady=12)
+        self.sidebar.grid_propagate(False)
+        self.sidebar.grid_rowconfigure(2, weight=1)
+        self.sidebar.grid_columnconfigure(0, weight=1)
+        if self.store is None:                               # mode démo: pas de base de clients
+            self.sidebar.grid_remove()
+            self.tree_sites = None
+            return
+        ctk.CTkLabel(self.sidebar, text="Clients et sites", font=(FONT, 16, "bold"), anchor="w").grid(
+            row=0, column=0, sticky="ew", padx=12, pady=(12, 4))
+        self.site_search = tk.StringVar()
+        sr = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        sr.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 6))
+        sr.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(sr, text="Chercher :", font=(FONT, 12), text_color="gray60").grid(row=0, column=0, padx=(0, 6))
+        ctk.CTkEntry(sr, textvariable=self.site_search, font=(FONT, 13)).grid(row=0, column=1, sticky="ew")
+        self.site_search.trace_add("write", lambda *_: self._refresh_site_tree())
+        holder = tk.Frame(self.sidebar, bd=0, highlightthickness=0)
+        holder.grid(row=2, column=0, sticky="nsew", padx=8)
+        self.tree_sites = ttk.Treeview(holder, show="tree", selectmode="browse")
+        sb = ttk.Scrollbar(holder, orient="vertical", command=self.tree_sites.yview)
+        self.tree_sites.configure(yscrollcommand=sb.set)
+        self.tree_sites.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.tree_sites.bind("<<TreeviewSelect>>", self._on_site_select)
+        grid = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        grid.grid(row=3, column=0, sticky="ew", padx=8, pady=(8, 2))
+        for i, (text, cmd) in enumerate((("＋ Dossier", self.new_folder), ("＋ Site", self.new_site),
+                                         ("Renommer", self.rename_selected), ("Déplacer…", self.move_selected))):
+            ctk.CTkButton(grid, text=text, width=124, height=30, font=(FONT, 12, "bold"), command=cmd).grid(
+                row=i // 2, column=i % 2, padx=3, pady=3)
+        ctk.CTkButton(self.sidebar, text="Supprimer…", height=30, font=(FONT, 12, "bold"), fg_color="#8d3b3b",
+                      hover_color="#a84a4a", command=self.delete_selected).grid(row=4, column=0, sticky="ew", padx=11, pady=3)
+        bk = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        bk.grid(row=5, column=0, sticky="ew", padx=8, pady=(4, 2))
+        for text, cmd in (("Sauvegarder tout…", self.backup_all), ("Restaurer…", self.restore_all)):
+            ctk.CTkButton(bk, text=text, width=134, height=28, font=(FONT, 12), fg_color="gray40",
+                          hover_color="gray30", command=cmd).pack(side="left", padx=3)
+        ctk.CTkButton(self.sidebar, text="Sauvegardes automatiques (dossier)", height=26, font=(FONT, 11),
+                      fg_color="transparent", border_width=1, text_color="gray60", hover_color="gray30",
+                      command=self.open_backups_folder).grid(row=6, column=0, sticky="ew", padx=11, pady=(2, 12))
+
+    def toggle_sidebar(self):
+        if self.sidebar.winfo_ismapped():
+            self.sidebar.grid_remove()
+        else:
+            self.sidebar.grid()
+
+    def _update_site_label(self):
+        if self.store is not None and self.site_id:
+            txt = " / ".join(self.store.path_names(self.site_id)[-2:])
+            if len(txt) > 30:
+                txt = "…" + txt[-29:]
+        else:
+            txt = " — ".join(x for x in (self.cfg.client, self.cfg.site) if x) or ("Aucun site" if self.store else "")
+        self.lbl_site.configure(text=txt)
+
+    def _refresh_site_tree(self, select: Optional[str] = None):
+        tree = getattr(self, "tree_sites", None)
+        if tree is None or self.store is None:
+            return
+        opened = {i for i in self._all_tree_items() if tree.item(i, "open")} if tree.get_children() else set()
+        sel = select or (tree.selection()[0] if tree.selection() else None)
+        tree.delete(*tree.get_children())
+        p = PALETTES[self.mode]
+        tree.tag_configure("folder", font=(FONT, 12, "bold"))
+        tree.tag_configure("current", foreground=p["ok"])
+        query = self.site_search.get().strip()
+        if query:                                            # résultats à plat, avec le chemin complet
+            for iid in self.store.search(query):
+                it = self.store.get_item(iid)
+                tree.insert("", "end", iid=iid, text=("" if it["type"] == "folder" else "• ") + self.store.breadcrumb(iid),
+                            tags=("folder",) if it["type"] == "folder" else ())
+        else:
+            def add(parent_iid, parent_key):
+                for it in self.store.children(parent_key):
+                    folder = it["type"] == "folder"
+                    tag = ("folder",) if folder else (("current",) if it["id"] == self.site_id else ())
+                    tree.insert(parent_iid, "end", iid=it["id"], text=("" if folder else "• ") + it["name"],
+                                open=(it["id"] in opened) or (folder and self._folder_has(it["id"], self.site_id)), tags=tag)
+                    if folder:
+                        add(it["id"], it["id"])
+            add("", None)
+        if sel and tree.exists(sel):
+            tree.selection_set(sel)
+
+    def _all_tree_items(self, parent: str = "") -> list:
+        out = []
+        for i in self.tree_sites.get_children(parent):
+            out.append(i)
+            out += self._all_tree_items(i)
+        return out
+
+    def _folder_has(self, folder_id: str, site_id: Optional[str]) -> bool:
+        return bool(site_id) and (site_id in self.store.descendants(folder_id))
+
+    def _selected_item(self) -> Optional[str]:
+        sel = self.tree_sites.selection() if getattr(self, "tree_sites", None) else ()
+        return sel[0] if sel else None
+
+    def _on_site_select(self, _event=None):
+        iid = self._selected_item()
+        if not iid or self.store is None:
+            return
+        it = self.store.get_item(iid)
+        if it is None:
+            return
+        if it["type"] == "folder":
+            self.current_folder = iid
+        else:
+            self.current_folder = it.get("parent")
+            if iid != self.site_id:
+                self._switch_site(iid)
+
+    def _persist(self, **_ignored):
+        """Mémorise automatiquement les réglages du site courant (le crée au besoin)."""
         if self.store is None:
             return
         try:
-            self._profile_name = self.store.save(self.cfg, replace=replace or self._profile_name)
-        except OSError as e:
+            if self.site_id and self.store.get_item(self.site_id):
+                self.store.save_site(self.site_id, self.cfg)
+            else:
+                self.site_id = self.store.create_site(self.cfg, self.current_folder if self.store.is_folder(self.current_folder) else None)
+        except (OSError, ValueError, KeyError) as e:
             self._toast(f"Réglages non mémorisés: {e}", "warn", 9000)
-        self._refresh_profile_menu()
-
-    def _refresh_profile_menu(self):
-        cur = (self.store.key_for(self.cfg) if self.store else (self.cfg.client or NO_NAME))
-        names = self.store.names() if self.store else []
-        if cur not in names:
-            names = sorted(names + [cur], key=str.lower)
-        self.profile_menu.configure(values=names + ([NEW_CLIENT] if self.store else []))
-        self.profile_var.set(cur)
-
-    def _on_profile_select(self, choice: str):
-        if self.store is None:
             return
-        if choice == NEW_CLIENT:
-            self._switch_profile(Config(), new=True)
-            self.open_client_dialog()
-            return
-        cfg = self.store.get(choice)
+        self._refresh_site_tree(select=self.site_id)
+        self._update_site_label()
+
+    def _load_site_state(self):
+        self._last_visit = self.store.last_snapshot(self.site_id) if self.store and self.site_id else None
+
+    def _switch_site(self, iid: str):
+        cfg = self.store.site_config(iid)
         if cfg is None:
-            self._toast(f"Impossible de charger le client « {choice} ».", "err")
-            self._refresh_profile_menu()
+            self._toast("Impossible de charger ce site (réglages illisibles).", "err")
             return
-        self._switch_profile(cfg)
-
-    def _switch_profile(self, cfg: Config, new: bool = False):
         self.disconnect()
         self.cfg = cfg
-        self._profile_name = None if new else (self.store.key_for(cfg) if self.store else None)
-        self.ip_var.set("démo" if self.demo else self._target_default())
+        self.site_id = iid
+        self.current_folder = (self.store.get_item(iid) or {}).get("parent")
+        self.ip_var.set(self._target_default())
         self._refresh_target_label()
         self.tracker.reset()
         self._diag_sig = None
+        self._load_site_state()
+        self._reset_tracker()
         self._update_title()
-        if self.store is not None and not new:
-            self.store.set_last(self._profile_name)
-        self._refresh_profile_menu()
+        self.store.set_last(iid)
+        self._refresh_site_tree(select=iid)
+        self._update_site_label()
         self._render(None)
+
+    def new_folder(self):
+        if self.store is None:
+            return
+        name = ask_string(self, "Nouveau dossier", "Nom du dossier :")
+        if name is None:
+            return
+        self.create_folder(name)
+
+    def create_folder(self, name: str) -> Optional[str]:
+        """Crée un dossier dans le dossier sélectionné (ou à la racine)."""
+        try:
+            parent = self.current_folder if self.store.is_folder(self.current_folder) else None
+            iid = self.store.create_folder(name, parent)
+        except ValueError as e:
+            self._toast(str(e), "err")
+            return None
+        self._refresh_site_tree(select=iid)
+        return iid
+
+    def new_site(self):
+        """Nouveau site dans le dossier sélectionné; le nom du dossier devient le client par défaut."""
+        if self.store is None:
+            return
+        parent = self.current_folder if self.store.is_folder(self.current_folder) else None
+        cfg = Config(client=(self.store.get_item(parent) or {}).get("name", "") if parent else "")
+        self.disconnect()
+        self.cfg = cfg
+        self.site_id = None
+        self.tracker.reset()
+        self._persist()
+        self._load_site_state()
+        self.ip_var.set("")
+        self._refresh_target_label()
+        self._update_title()
+        self._render(None)
+        self.open_client_dialog()
+
+    def rename_selected(self):
+        iid = self._selected_item()
+        if not iid:
+            self._toast("Choisis un dossier ou un site dans la liste.", "info")
+            return
+        it = self.store.get_item(iid)
+        if it["type"] == "site":
+            if iid != self.site_id:
+                self._switch_site(iid)
+            self.open_client_dialog()
+            return
+        name = ask_string(self, "Renommer le dossier", "Nouveau nom :", it["name"])
+        if name:
+            try:
+                self.store.rename_folder(iid, name)
+            except ValueError as e:
+                self._toast(str(e), "err")
+            self._refresh_site_tree(select=iid)
+            self._update_site_label()
+
+    def move_selected(self):
+        iid = self._selected_item()
+        if not iid:
+            self._toast("Choisis un dossier ou un site à déplacer.", "info")
+            return
+        dest = self._ask_folder(exclude=iid)
+        if dest is not False:
+            self.move_item(iid, dest)
+
+    def move_item(self, iid: str, dest: Optional[str]):
+        try:
+            self.store.move(iid, dest)
+        except ValueError as e:
+            self._toast(str(e), "err")
+            return
+        self._refresh_site_tree(select=iid)
+        self._update_site_label()
+
+    def _ask_folder(self, exclude: str):
+        """Petite fenêtre pour choisir un dossier de destination. Retourne l'id, None (racine) ou False (annulé)."""
+        w = ctk.CTkToplevel(self)
+        w.title("Déplacer vers…")
+        w.geometry("380x440")
+        result = {"v": False}
+        ctk.CTkLabel(w, text="Choisir le dossier de destination", font=(FONT, 14, "bold")).pack(pady=(14, 6))
+        holder = tk.Frame(w, bd=0, highlightthickness=0)
+        holder.pack(fill="both", expand=True, padx=14)
+        tree = ttk.Treeview(holder, show="tree", selectmode="browse")
+        tree.pack(fill="both", expand=True)
+        tree.insert("", "end", iid="__root__", text="(racine)", open=True)
+        banned = {exclude} | self.store.descendants(exclude)
+
+        def add(parent_iid, key):
+            for it in self.store.children(key):
+                if it["type"] == "folder" and it["id"] not in banned:
+                    tree.insert(parent_iid, "end", iid=it["id"], text=it["name"], open=True)
+                    add(it["id"], it["id"])
+        add("__root__", None)
+
+        def ok():
+            sel = tree.selection()
+            if sel:
+                result["v"] = None if sel[0] == "__root__" else sel[0]
+                w.destroy()
+        row = ctk.CTkFrame(w, fg_color="transparent")
+        row.pack(fill="x", padx=14, pady=12)
+        ctk.CTkButton(row, text="Déplacer ici", command=ok, width=120).pack(side="left")
+        ctk.CTkButton(row, text="Annuler", command=w.destroy, width=100, fg_color="gray40", hover_color="gray30").pack(side="right")
+        w.transient(self)
+        w.grab_set()
+        self.wait_window(w)
+        return result["v"]
+
+    def delete_selected(self):
+        iid = self._selected_item()
+        if not iid:
+            self._toast("Choisis un dossier ou un site à supprimer.", "info")
+            return
+        it = self.store.get_item(iid)
+        n = 1 + len(self.store.descendants(iid))
+        what = (f"le dossier « {it['name']} » et tout son contenu ({n} éléments)" if it["type"] == "folder" and n > 1
+                else f"« {it['name']} »")
+        if ask_yes_no(self, "Supprimer", f"Supprimer {what} ?\n\nLes réglages, notes et visites enregistrées seront perdus.",
+                      danger=True, yes="Supprimer", no="Annuler"):
+            self.remove_item(iid)
+
+    def remove_item(self, iid: str):
+        gone = {iid} | self.store.descendants(iid)
+        self.store.delete(iid)
+        if self.site_id in gone:
+            self.disconnect()
+            self.cfg, self.site_id, self._last_visit = Config(), None, None
+            self.ip_var.set("")
+            self._refresh_target_label()
+            self.tracker.reset()
+            self._update_title()
+            self._render(None)
+        self.current_folder = None
+        self._refresh_site_tree()
+        self._update_site_label()
+
+    def backup_all(self):
+        path = filedialog.asksaveasfilename(title="Sauvegarder tous les clients", defaultextension=".json",
+                                            initialfile=f"sauvegarde_dnet_diag_{datetime.now():%Y%m%d}.json",
+                                            filetypes=[("Sauvegarde DNET Diag", "*.json")])
+        if path:
+            try:
+                n = self.store.export_all(path)
+                self._toast(f"Sauvegarde créée ({n} sites): {path}", "ok", 9000)
+            except OSError as e:
+                self._toast(f"Sauvegarde impossible: {e}", "err")
+
+    def open_backups_folder(self):
+        folder = self.store.backups_dir
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            if hasattr(os, "startfile"):
+                os.startfile(str(folder))                     # Windows
+            else:
+                import subprocess
+                subprocess.Popen(["xdg-open", str(folder)])
+        except Exception:
+            pass
+        self._toast(f"Une copie est faite automatiquement chaque jour (14 derniers jours): {folder}. "
+                    "Pour restaurer, utilise « Restaurer… » et choisis un de ces fichiers.", "info", 12000)
+
+    def restore_all(self):
+        path = filedialog.askopenfilename(title="Restaurer une sauvegarde", filetypes=[("Sauvegarde DNET Diag", "*.json")])
+        if path:
+            try:
+                n = self.store.import_all(path)
+            except (OSError, ValueError) as e:
+                self._toast(f"Restauration impossible: {e}", "err")
+                return
+            self._refresh_site_tree()
+            self._toast(f"{n} sites restaurés dans un nouveau dossier « Restauré le … ». Rien n'a été écrasé.", "ok", 9000)
 
     def _rebuild_view(self):
         """Refait l'affichage après un changement de noms, de liste de noeuds ou de réglages."""
@@ -349,11 +670,12 @@ class App(ctk.CTk):
         self._update_title()
         self._render(self.vm)
 
-    def apply_client_settings(self, client: str, site: str, names_text: str, scan_text: str, **conn):
+    def apply_client_settings(self, client: str, site: str, names_text: str, scan_text: str,
+                              notes: Optional[str] = None, **conn):
         """Applique et mémorise les réglages saisis. Lève ValueError avec un message clair si une saisie est invalide.
         `conn` (optionnel): comm, plc_ip, cpu_slot, serial_port, baud, parity, df1_crc, scanner, program_scope,
         poll_ms, write_enabled."""
-        names = parse_node_names(names_text)
+        names, descs = parse_node_entries(names_text)
         scan = parse_scan_list(scan_text)
         new = {}
         if "comm" in conn:
@@ -398,20 +720,32 @@ class App(ctk.CTk):
             new["poll_ms"] = int(t)
         if "write_enabled" in conn:
             new["write_enabled"] = bool(conn["write_enabled"])
-        old_name = self._profile_name
+        if "keep_awake" in conn:
+            new["keep_awake"] = bool(conn["keep_awake"])
         reconnect = self.poller is not None and any(
-            getattr(self.cfg, k) != v for k, v in new.items() if k not in ("write_enabled",))
+            getattr(self.cfg, k) != v for k, v in new.items() if k not in ("write_enabled", "keep_awake"))
         self.cfg.client, self.cfg.site = client.strip(), site.strip()
-        self.cfg.noeuds, self.cfg.noeuds_scan_list = names, scan
+        self.cfg.noeuds, self.cfg.noeuds_desc, self.cfg.noeuds_scan_list = names, descs, scan
+        if notes is not None:
+            self.cfg.notes = notes.strip()
         for k, v in new.items():
             setattr(self.cfg, k, v)
         self.ip_var.set("démo" if self.demo else self._target_default())
         self._refresh_target_label()
-        self._persist(replace=old_name)
+        self._persist()
         self._rebuild_view()
         if reconnect:                      # les réglages de connexion ont changé: on repart sur les nouveaux
             self.disconnect()
             self.connect()
+
+    def _fill_scan_list(self, entry):
+        """Remplit « Noeuds à afficher » avec les noeuds que le scanner voit actuellement."""
+        if not (self.vm and self.vm.snap.connected):
+            self._toast("Connecte l'automate d'abord: la liste est tirée de ce que le scanner voit.", "info")
+            return
+        macs = detected_nodes(self.vm)
+        entry.delete(0, "end")
+        entry.insert(0, format_scan_list(macs))
 
     def open_client_dialog(self):
         if getattr(self, "client_win", None) is not None and self.client_win.winfo_exists():
@@ -475,13 +809,34 @@ class App(ctk.CTk):
 
         title("Noeuds")
         e_scan = field("À afficher", format_scan_list(c.noeuds_scan_list), "ex. 3, 16, 20-24 (vide = automatique)")
-        ctk.CTkLabel(sf, text="Noms (un par ligne)", font=(FONT, 13), anchor="nw").grid(row=r[0], column=0, sticky="nw", padx=6, pady=3)
-        t_names = ctk.CTkTextbox(sf, font=(FONT, 13), height=170, wrap="none")
-        t_names.grid(row=r[0], column=1, sticky="ew", padx=6, pady=3)
-        t_names.insert("1.0", "\n".join(f"{k} = {v}" for k, v in sorted(c.noeuds.items(), key=lambda kv: int(kv[0]))))
+        ctk.CTkButton(sf, text="Remplir depuis le réseau", width=190, height=26, font=(FONT, 12),
+                      fg_color="gray40", hover_color="gray30",
+                      command=lambda: self._fill_scan_list(e_scan)).grid(row=r[0], column=1, sticky="w", padx=6, pady=(0, 3))
         r[0] += 1
-        ctk.CTkLabel(sf, text="Exemple:  16 = VFD convoyeur 2", font=(FONT, 12), text_color="gray60",
-                     anchor="w").grid(row=r[0], column=1, sticky="w", padx=6)
+        ctk.CTkLabel(sf, text="Noms et descriptions (un noeud par ligne)", font=(FONT, 13), anchor="nw",
+                     wraplength=150, justify="left").grid(row=r[0], column=0, sticky="nw", padx=6, pady=3)
+        t_names = ctk.CTkTextbox(sf, font=(FONT, 13), height=190, wrap="none")
+        t_names.grid(row=r[0], column=1, sticky="ew", padx=6, pady=3)
+        t_names.insert("1.0", format_node_entries(c.noeuds, c.noeuds_desc))
+        r[0] += 1
+        ctk.CTkLabel(sf, text="Format:  16 = VFD convoyeur 2 | PowerFlex 525, moteur 5 HP, local B", font=(FONT, 12),
+                     text_color="gray60", anchor="w").grid(row=r[0], column=1, sticky="w", padx=6)
+        r[0] += 1
+        title("Notes du site")
+        t_notes = ctk.CTkTextbox(sf, font=(FONT, 13), height=110, wrap="word")
+        t_notes.grid(row=r[0], column=0, columnspan=2, sticky="ew", padx=6, pady=3)
+        t_notes.insert("1.0", c.notes)
+        r[0] += 1
+
+        title("Surveillance")
+        sw_awake = ctk.CTkSwitch(sf, text="Empêcher la mise en veille du PC pendant la connexion", font=(FONT, 13))
+        sw_awake.grid(row=r[0], column=0, columnspan=2, sticky="w", padx=6, pady=3)
+        if c.keep_awake:
+            sw_awake.select()
+        r[0] += 1
+        ctk.CTkLabel(sf, text="Pour laisser le portable brancher la nuit et attraper une faute intermittente "
+                              "(Windows; l'écran peut s'éteindre).", font=(FONT, 12), text_color="gray60", anchor="w",
+                     wraplength=560, justify="left").grid(row=r[0], column=0, columnspan=2, sticky="w", padx=6)
         r[0] += 1
 
         title("Sécurité")
@@ -490,7 +845,7 @@ class App(ctk.CTk):
         if c.write_enabled:
             sw_write.select()
         r[0] += 1
-        ctk.CTkLabel(sf, text="Désactivé par défaut: l'outil reste en lecture seule. Le reset demande toujours une confirmation.",
+        ctk.CTkLabel(sf, text="Disponible par défaut. Le reset demande toujours une confirmation à l'écran; décocher pour garder l'outil en lecture seule chez ce client.",
                      font=(FONT, 12), text_color="gray60", anchor="w", wraplength=560, justify="left").grid(
             row=r[0], column=0, columnspan=2, sticky="w", padx=6)
         r[0] += 1
@@ -503,13 +858,14 @@ class App(ctk.CTk):
                         scan_text=e_scan.get(), comm="serial" if seg.get().startswith("Série") else "ethernet",
                         plc_ip=e_ip.get(), cpu_slot=e_slot.get(), serial_port=e_port.get(), baud=m_baud.get(),
                         parity=m_par.get(), df1_crc=(m_crc.get() == "CRC"), scanner=e_scanner.get(),
-                        program_scope=e_prog.get(), poll_ms=e_poll.get(), write_enabled=bool(sw_write.get()))
+                        program_scope=e_prog.get(), poll_ms=e_poll.get(), write_enabled=bool(sw_write.get()), keep_awake=bool(sw_awake.get()),
+                        notes=t_notes.get("1.0", "end"))
 
         def do_apply():
             try:
                 v = values()
                 self.apply_client_settings(v.pop("client"), v.pop("site"), v.pop("names_text"), v.pop("scan_text"), **v)
-                msg.configure(text="Réglages appliqués et mémorisés pour ce client.", text_color=PALETTES[self.mode]["ok"])
+                msg.configure(text="Réglages appliqués et mémorisés pour ce site.", text_color=PALETTES[self.mode]["ok"])
             except ValueError as e:
                 msg.configure(text=str(e), text_color=PALETTES[self.mode]["fault"])
 
@@ -523,10 +879,12 @@ class App(ctk.CTk):
             except Exception as e:
                 msg.configure(text=f"Fichier invalide: {e}", text_color=PALETTES[self.mode]["fault"])
                 return
-            self._switch_profile(cfg, new=True)
-            self._persist()
+            self.disconnect()
+            self.cfg, self.site_id = cfg, None
+            self._persist()                                   # crée un nouveau site avec ces réglages
+            self._switch_site(self.site_id)
             w.destroy()
-            self._toast(f"Client « {cfg.client or NO_NAME} » importé.", "ok")
+            self._toast(f"Site « {site_label(cfg)} » importé.", "ok")
             self.open_client_dialog()
 
         def do_export():
@@ -540,17 +898,6 @@ class App(ctk.CTk):
                 except OSError as e:
                     msg.configure(text=str(e), text_color=PALETTES[self.mode]["fault"])
 
-        def do_delete():
-            name = self._profile_name
-            if not self.store or not name:
-                return
-            if messagebox.askyesno("Supprimer ce client", f"Oublier les réglages du client « {name} » ?",
-                                   icon="warning", default="no", parent=w):
-                self.store.delete(name)
-                rest = self.store.names()
-                w.destroy()
-                self._switch_profile(self.store.get(rest[0]) if rest else Config(), new=not rest)
-
         row = ctk.CTkFrame(w, fg_color="transparent")
         row.grid(row=2, column=0, sticky="ew", padx=18, pady=12)
         ctk.CTkButton(row, text="Appliquer", width=110, font=(FONT, 13, "bold"), command=do_apply).pack(side="left")
@@ -559,8 +906,6 @@ class App(ctk.CTk):
                           command=do_import).pack(side="left", padx=(10, 0))
             ctk.CTkButton(row, text="Exporter…", width=100, fg_color="gray40", hover_color="gray30",
                           command=do_export).pack(side="left", padx=6)
-            ctk.CTkButton(row, text="Supprimer ce client", width=150, fg_color="#8d3b3b", hover_color="#a84a4a",
-                          command=do_delete).pack(side="left", padx=6)
         ctk.CTkButton(row, text="Fermer", width=90, fg_color="gray40", hover_color="gray30",
                       command=w.destroy).pack(side="right")
         w.lift()
@@ -582,9 +927,10 @@ class App(ctk.CTk):
     def _restyle(self):
         apply_tree_style(self, self.mode)
         for t in (self.tree_nodes, self.tree_journal, self.tree_scanner, self.tree_codes,
-                  self.tree_session, self.tree_stats):
+                  self.tree_session, self.tree_stats, self.tree_history):
             configure_row_tags(t, self.mode)
         self.configure(fg_color=PALETTES[self.mode]["bg"])
+        self._refresh_site_tree()
 
     def toggle_theme(self):
         self.mode = "dark" if self.theme_switch.get() else "light"
@@ -602,7 +948,9 @@ class App(ctk.CTk):
     def connect(self):
         if self.poller is not None:
             return
-        if self.demo:
+        if self.source_factory is not None:
+            src = self.source_factory(self.cfg)
+        elif self.demo:
             src = DemoSource(self.cfg)
         else:
             ip = self.ip_var.get().strip()
@@ -620,6 +968,8 @@ class App(ctk.CTk):
         self.queue = queue.Queue()      # file neuve: pas de messages d'une ancienne connexion
         self.poller = Poller(src, self.cfg.poll_ms, self.queue)
         self.poller.start()
+        if self.cfg.keep_awake:
+            power.keep_awake(True)                  # surveillance longue: le PC ne se met pas en veille
         self.btn_connect.configure(text="Déconnecter")
         self.lbl_conn.configure(text="● Connexion en cours…", text_color=PALETTES[self.mode]["warn"])
 
@@ -630,12 +980,22 @@ class App(ctk.CTk):
         self.ever_connected = False
         self.btn_connect.configure(text="Connecter")
         self.vm = None
-        self.tracker.reset()
+        power.keep_awake(False)
+        self._reset_tracker()
         self._render(None)
 
+    def _reset_tracker(self):
+        """Repart d'un suivi vide en gardant l'historique de session déjà enregistré pour ce site."""
+        prev = self.store.load_session(self.site_id) if self.store is not None and self.site_id else None
+        self.tracker.reset(previous=prev)
+
     def _on_close(self):
+        if getattr(self, "_closed", False):                 # fermeture déjà faite (double appel sans danger)
+            return
+        self._closed = True
         if self.poller is not None:
             self.poller.stop()
+        power.keep_awake(False)
         self.destroy()
 
     # --------------------------------------------------------------- file de messages
@@ -666,6 +1026,8 @@ class App(ctk.CTk):
         else:
             self.vm = build_view(snap, self.cfg, self.book)
         new = self.tracker.update(self.vm)
+        if new and self.store is not None and self.site_id:
+            self.store.append_session(self.site_id, [event_to_dict(e) for e in new])
         appeared = [e for e in new if e.kind == "apparition"]
         if appeared:
             nodes = ", ".join(str(e.node) for e in appeared)
@@ -744,6 +1106,7 @@ class App(ctk.CTk):
         self._render_journal()
         self._render_session()
         self._render_stats(vm)
+        self._render_history()
         self._render_diag(vm)
         self._render_scanner(vm)
         self._update_footer(vm)
@@ -758,7 +1121,7 @@ class App(ctk.CTk):
                     continue
                 dot = {"ok": "● ", "faute": "● ", "avert": "● ", "info": "● "}.get(r.etat, "○ ")
                 items.append((f"n{r.mac}", (
-                    dot + ETAT_LABELS.get(r.etat, r.etat), r.mac, r.nom,
+                    dot + ETAT_LABELS.get(r.etat, r.etat), r.mac, r.nom, r.equip.replace("\n", " "),
                     "—" if r.code is None else r.code, r.info.titre,
                     "—" if r.count is None else r.count,
                     ("heure ? (horloge)" if r.active_event.clock_suspect else format_duration(r.duration))
@@ -854,6 +1217,92 @@ class App(ctk.CTk):
                                 "(absent ou hors noeuds_scan_list).", "info")
                 return
 
+    # ---------------------------------------------------------------- historique du site
+    def _history_enabled(self) -> bool:
+        return bool(self.store and self.site_id and self.store.get_item(self.site_id))
+
+    def _render_history(self):
+        if not hasattr(self, "tree_history"):
+            return
+        items, self._history_items = [], {}
+        if self._history_enabled():
+            rows = []
+            for i, e in enumerate(self.store.interventions(self.site_id)):
+                rows.append((e["when"], "Note", e["text"], f"n{i}", ("info",)))
+                self._history_items[f"n{i}"] = ("Note", e["when"], e["text"], i)
+            for i, sn in enumerate(self.store.snapshots(self.site_id)):
+                desc = describe_snapshot(sn)
+                rows.append((sn["when"], "Visite", desc, f"v{i}", ("ok",)))
+                detail = desc
+                if sn.get("faulted"):
+                    detail += "\n\nNoeuds en défaut: " + ", ".join(
+                        f"{f['mac']}" + (f" ({f['nom']})" if f.get("nom") else "") + f" code {f['code']}" for f in sn["faulted"])
+                if sn.get("plc_time"):
+                    detail += f"\nHeure de l'automate: {sn['plc_time']}"
+                self._history_items[f"v{i}"] = ("Visite", sn["when"], detail, i)
+            rows.sort(key=lambda r: r[0], reverse=True)
+            items = [(iid, (when, typ, txt.replace("\n", " ")), tag) for when, typ, txt, iid, tag in rows]
+            self.lbl_history_hint.configure(text="Notes d'intervention et visites de ce site. Une « visite » garde une photo "
+                                                 "de l'état et des compteurs: l'onglet Statistiques montre ensuite l'écart.")
+        else:
+            self.lbl_history_hint.configure(text="Disponible pour un site enregistré (choisir ou créer un site dans « ☰ Clients »).")
+        sync_tree(self.tree_history, items)
+
+    def _on_history_select(self, _event=None):
+        sel = self.tree_history.selection()
+        text = self._history_items.get(sel[0], ("", "", "", 0))[2] if sel else ""
+        self.txt_history.configure(state="normal")
+        self.txt_history.delete("1.0", "end")
+        self.txt_history.insert("1.0", text)
+        self.txt_history.configure(state="disabled")
+
+    def add_note(self, text: Optional[str] = None):
+        if not self._history_enabled():
+            self._toast("Choisis d'abord un site enregistré (☰ Clients).", "info")
+            return
+        if text is None:
+            text = ask_string(self, "Note d'intervention", "Note (ce qui a été vu, mesuré ou fait) :")
+        if not text or not text.strip():
+            return
+        self.store.add_intervention(self.site_id, text)
+        self._render_history()
+        self._toast("Note ajoutée à l'historique du site.", "ok")
+
+    def save_visit(self, note: Optional[str] = None):
+        """Enregistre l'état actuel du réseau (photo) dans l'historique du site."""
+        if not self._history_enabled():
+            self._toast("Choisis d'abord un site enregistré (☰ Clients).", "info")
+            return
+        if not self._need_data():
+            return
+        if note is None:
+            note = ask_string(self, "Enregistrer la visite", "Commentaire (facultatif) :") or ""
+        snap = make_snapshot(self.vm, note)
+        self.store.add_snapshot(self.site_id, snap)
+        self._last_visit = snap
+        self._render_history()
+        self._render_stats(self.vm)
+        self._toast("Visite enregistrée. L'onglet Statistiques montrera l'écart depuis ce moment.", "ok", 8000)
+
+    def delete_history_entry(self):
+        sel = self.tree_history.selection()
+        if not sel or sel[0] not in self._history_items or not self._history_enabled():
+            return
+        typ, _when, _txt, idx = self._history_items[sel[0]]
+        if not ask_yes_no(self, "Supprimer", f"Supprimer cette {'note' if typ == 'Note' else 'visite'} ?",
+                          danger=True, yes="Supprimer", no="Annuler"):
+            return
+        self.remove_history(typ, idx)
+
+    def remove_history(self, typ: str, idx: int):
+        if typ == "Note":
+            self.store.delete_intervention(self.site_id, idx)
+        else:
+            self.store.delete_snapshot(self.site_id, idx)
+            self._load_site_state()
+        self._render_history()
+        self._render_stats(self.vm)
+
     def _render_session(self):
         kind_tag = {"apparition": "faute", "retour": "ok", "code": "avert", "scanner": "avert", "connexion": "info"}
         evs = self.tracker.events
@@ -866,19 +1315,23 @@ class App(ctk.CTk):
 
     def _clear_session(self):
         self.tracker.events.clear()
+        if self.store is not None and self.site_id:
+            self.store.clear_session(self.site_id)
         self._render_session()
 
     def _render_stats(self, vm):
         rows = node_stats(vm) if vm else []
         top = max((r.count or 0 for r in rows), default=0)
+        delta = delta_since(vm, self._last_visit) if vm and self._last_visit else {}
         items = [(f"t{r.mac}", (
-            r.mac, r.nom, "—" if r.count is None else r.count, bar(r.count or 0, top), r.events,
+            r.mac, r.nom, "—" if r.count is None else r.count, (f"{delta[r.mac]:+d}" if delta.get(r.mac) else ""),
+            bar(r.count or 0, top), r.events,
             format_duration(r.avg), format_duration(r.total),
             format_dt(r.last_on) if r.last_on else "—"), ("ok",)) for r in rows]
         sync_tree(self.tree_stats, items)
 
     def _render_diag(self, vm):
-        hints = diagnose(vm) if vm else []
+        hints = diagnose(vm, session_events=self.tracker.events) if vm else []
         sig = tuple((h.level, h.title, h.detail) for h in hints)
         if sig == self._diag_sig:
             return
@@ -984,7 +1437,7 @@ class App(ctk.CTk):
     def _open_detail(self):
         if self.detail_win is None or not self.detail_win.winfo_exists():
             w = ctk.CTkToplevel(self)
-            w.geometry("620x470")
+            w.geometry("640x640")
             w.title("Détail du noeud")
             self.detail_title = ctk.CTkLabel(w, text="", font=(FONT, 22, "bold"), anchor="w")
             self.detail_title.pack(fill="x", padx=18, pady=(16, 4))
@@ -996,9 +1449,12 @@ class App(ctk.CTk):
             ctk.CTkLabel(name_row, text="Nom du noeud :", font=(FONT, 14)).pack(side="left")
             self.detail_name = ctk.CTkEntry(name_row, font=(FONT, 14), placeholder_text="ex. VFD convoyeur 2")
             self.detail_name.pack(side="left", fill="x", expand=True, padx=8)
-            ctk.CTkButton(name_row, text="Enregistrer le nom", width=150, font=(FONT, 13, "bold"),
+            ctk.CTkButton(name_row, text="Enregistrer", width=120, font=(FONT, 13, "bold"),
                           command=self._save_node_name).pack(side="left")
             self._detail_name_for = None
+            ctk.CTkLabel(w, text="Description / équipement :", font=(FONT, 14), anchor="w").pack(fill="x", padx=18)
+            self.detail_desc = ctk.CTkTextbox(w, font=(FONT, 14), height=80, wrap="word")
+            self.detail_desc.pack(fill="x", padx=18, pady=(2, 8))
             self.detail_txt = ctk.CTkTextbox(w, font=(FONT, 15), wrap="word")
             self.detail_txt.pack(fill="both", expand=True, padx=18, pady=(0, 10))
             ctk.CTkButton(w, text="Fermer", command=w.destroy, width=100).pack(pady=(0, 14))
@@ -1012,14 +1468,16 @@ class App(ctk.CTk):
         if mac is None:
             return
         name = self.detail_name.get().strip()
-        if name:
-            self.cfg.noeuds[str(mac)] = name
-        else:
-            self.cfg.noeuds.pop(str(mac), None)
+        desc = self.detail_desc.get("1.0", "end").strip()
+        for store_dict, val in ((self.cfg.noeuds, name), (self.cfg.noeuds_desc, desc)):
+            if val:
+                store_dict[str(mac)] = val
+            else:
+                store_dict.pop(str(mac), None)
         self._detail_name_for = None
         self._persist()
-        self._toast(f"Nom du noeud {mac} enregistré." if self.store else
-                    f"Nom du noeud {mac} appliqué (mode démo: non mémorisé).", "ok")
+        self._toast(f"Noeud {mac} enregistré." if self.store else
+                    f"Noeud {mac} appliqué (mode démo: non mémorisé).", "ok")
         self._rebuild_view()
 
     def _refresh_detail(self):
@@ -1028,6 +1486,8 @@ class App(ctk.CTk):
         if getattr(self, "_detail_name_for", None) != self.detail_mac:      # ne pas écraser la saisie en cours
             self.detail_name.delete(0, "end")
             self.detail_name.insert(0, self.cfg.node_name(self.detail_mac))
+            self.detail_desc.delete("1.0", "end")
+            self.detail_desc.insert("1.0", self.cfg.node_desc(self.detail_mac))
             self._detail_name_for = self.detail_mac
         row = next((r for r in (self.vm.rows if self.vm else []) if r.mac == self.detail_mac), None)
         if row is None:
@@ -1049,6 +1509,15 @@ class App(ctk.CTk):
                 lines.append(f"Faute active depuis le {format_dt(row.active_event.time_on)} "
                              f"({format_duration(row.duration)}).")
         lines.append(f"Fautes comptées depuis le dernier reset : {row.count if row.count is not None else '—'}")
+        past = [e for e in (self.vm.events if self.vm else []) if e.node == row.mac][:5]
+        live = [e for e in self.tracker.events if e.node == row.mac][:5]
+        if past or live:
+            lines += ["", "Historique de ce noeud :"]
+            for e in past:
+                lines.append(f"  Journal: {format_dt(e.time_on)} → " + ("toujours actif" if e.active else format_dt(e.time_off))
+                             + f"  (code {e.code}, {format_duration(e.duration) if e.duration else 'durée inconnue'})")
+            for e in live:
+                lines.append(f"  Session: {e.when:%Y-%m-%d %H:%M:%S} ({e.source}) {e.text}")
         self.detail_txt.configure(state="normal")
         self.detail_txt.delete("1.0", "end")
         self.detail_txt.insert("1.0", "\n".join(lines))
@@ -1059,7 +1528,7 @@ class App(ctk.CTk):
         can_write = bool(self.cfg.write_enabled and vm and vm.snap.connected)
         self.btn_reset.configure(state="normal" if can_write else "disabled")
         self.lbl_reset_hint.configure(
-            text="" if self.cfg.write_enabled else "(désactivé: \"write_enabled\": true absent de la config)")
+            text="" if self.cfg.write_enabled else "(désactivé pour ce site: à autoriser dans Réglages du client…)")
         if self._toast_job is None:
             # Avis permanents (standard absent, tags du scanner introuvables…)
             if vm and not vm.snap.connected and vm.snap.error:
@@ -1133,7 +1602,7 @@ class App(ctk.CTk):
                                             filetypes=[("PDF", "*.pdf")])
         if path:
             try:
-                pdf_report(path, self.vm)
+                pdf_report(path, self.vm, self.store.interventions(self.site_id) if self._history_enabled() else None)
                 self._toast(f"Rapport PDF créé: {path}", "ok")
             except Exception as e:
                 self._toast(f"Échec du PDF: {type(e).__name__}: {e}", "err")
@@ -1150,10 +1619,10 @@ class App(ctk.CTk):
     def reset_counters(self):
         if not (self.cfg.write_enabled and self.poller):
             return
-        if messagebox.askyesno(
-                "Confirmer la remise à zéro",
+        if ask_yes_no(
+                self, "Confirmer la remise à zéro",
                 "Remettre à zéro les compteurs de fautes de tous les noeuds?\n\n"
                 "Ceci écrit DNET_ResetCmd = 1 dans l'automate. Le journal n'est pas effacé.",
-                icon="warning", default="no", parent=self):
+                danger=True, yes="Remettre à zéro", no="Annuler"):
             self.poller.request_write("DNET_ResetCmd", True)
             self._toast("Commande de reset envoyée…", "info")

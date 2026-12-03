@@ -1,63 +1,222 @@
 import json
 
+import pytest
+
 from dnet_diag.config import Config
-from dnet_diag.profiles import NO_NAME, ProfileStore, app_data_dir
+from dnet_diag.profiles import NO_NAME, ProfileStore, app_data_dir, site_label
 
 
-def cfg(client="ACME", ip="1.1.1.1", **kw):
-    c = Config(client=client, plc_ip=ip)
+def cfg(client="ACME", site="", ip="1.1.1.1", **kw):
+    c = Config(client=client, site=site, plc_ip=ip)
     for k, v in kw.items():
         setattr(c, k, v)
     return c
 
 
-def test_save_get_last_and_names(tmp_path):
+def test_site_label():
+    assert site_label(cfg("ACME", "Ligne 2")) == "ACME — Ligne 2"
+    assert site_label(cfg("ACME")) == "ACME" and site_label(cfg("", "L1")) == "L1" and site_label(Config()) == NO_NAME
+
+
+def test_create_and_read_back(tmp_path):
     st = ProfileStore(tmp_path)
-    assert st.names() == [] and st.last() is None
-    st.save(cfg("B client", noeuds={"16": "VFD"}, noeuds_scan_list=[3, 16], write_enabled=True))
-    st.save(cfg("a client", "2.2.2.2"))
-    assert st.names() == ["a client", "B client"]                       # tri insensible à la casse
-    assert st.last().client == "a client"
-    b = st.get("B client")
-    assert b.noeuds == {"16": "VFD"} and b.noeuds_scan_list == [3, 16] and b.write_enabled is True
-    st2 = ProfileStore(tmp_path)                                         # nouvelle session: tout est relu
-    assert st2.names() == st.names() and st2.last().plc_ip == "2.2.2.2"
+    assert st.children(None) == [] and st.last() is None
+    f = st.create_folder("Clients actifs")
+    sub = st.create_folder("Québec", f)
+    s1 = st.create_site(cfg("ACME", "Ligne 2", noeuds={"16": "VFD"}, noeuds_desc={"16": "PowerFlex 525"},
+                            notes="Local électrique à droite"), sub)
+    assert st.breadcrumb(s1) == "Clients actifs / Québec / ACME — Ligne 2"
+    again = ProfileStore(tmp_path)                                    # nouvelle session
+    c = again.site_config(s1)
+    assert c.noeuds["16"] == "VFD" and c.noeuds_desc["16"] == "PowerFlex 525" and c.notes.startswith("Local")
+    assert again.last() == s1 and again.last_config().client == "ACME"
+    assert [i["name"] for i in again.children(f)] == ["Québec"]
+    assert [i["name"] for i in again.children(sub)] == ["ACME — Ligne 2"]
 
 
-def test_empty_client_name_gets_a_default_key(tmp_path):
+def test_children_sorted_folders_first(tmp_path):
     st = ProfileStore(tmp_path)
-    assert st.save(Config()) == NO_NAME and st.names() == [NO_NAME]
+    st.create_site(cfg("aaa"))
+    st.create_folder("Zeta")
+    st.create_folder("alpha")
+    st.create_site(cfg("Bbb"))
+    assert [(i["type"], i["name"]) for i in st.children(None)] == [
+        ("folder", "alpha"), ("folder", "Zeta"), ("site", "aaa"), ("site", "Bbb")]
 
 
-def test_rename_replaces_and_delete_clears_last(tmp_path):
+def test_folder_validation(tmp_path):
     st = ProfileStore(tmp_path)
-    st.save(cfg("Ancien"))
-    st.save(cfg("Nouveau"), replace="Ancien")
-    assert st.names() == ["Nouveau"]
-    st.delete("Nouveau")
-    assert st.names() == [] and st.last() is None
+    f = st.create_folder("A")
+    with pytest.raises(ValueError):
+        st.create_folder("  ")
+    with pytest.raises(ValueError):
+        st.create_folder("a")                                         # doublon (insensible à la casse)
+    with pytest.raises(ValueError):
+        st.create_folder("B", "inexistant")
+    st.rename_folder(f, "Renommé")
+    assert st.get_item(f)["name"] == "Renommé"
+    with pytest.raises(ValueError):
+        st.create_site(cfg(), "inexistant")
 
 
-def test_corrupt_or_foreign_file_is_ignored(tmp_path):
+def test_save_site_renames_label_and_keeps_extras(tmp_path):
+    st = ProfileStore(tmp_path)
+    s = st.create_site(cfg("Ancien"))
+    st.add_intervention(s, "Remplacé le connecteur du noeud 16")
+    c = st.site_config(s)
+    c.client = "Nouveau"
+    st.save_site(s, c)
+    assert st.get_item(s)["name"] == "Nouveau" and len(st.interventions(s)) == 1
+
+
+def test_move_and_cycle_protection(tmp_path):
+    st = ProfileStore(tmp_path)
+    a, b = st.create_folder("A"), st.create_folder("B")
+    ab = st.create_folder("AB", a)
+    s = st.create_site(cfg("S"), a)
+    st.move(s, b)
+    assert st.get_item(s)["parent"] == b
+    st.move(s, None)
+    assert st.get_item(s)["parent"] is None
+    with pytest.raises(ValueError):
+        st.move(a, ab)                                                # dans son propre sous-dossier
+    with pytest.raises(ValueError):
+        st.move(a, a)
+    st.move(ab, b)
+    assert st.breadcrumb(ab) == "B / AB"
+
+
+def test_delete_folder_removes_everything_inside_and_clears_last(tmp_path):
+    st = ProfileStore(tmp_path)
+    f = st.create_folder("A")
+    sub = st.create_folder("B", f)
+    st.create_site(cfg("S1"), sub)
+    s2 = st.create_site(cfg("S2"))
+    st.create_site(cfg("S3"), f)
+    st.set_last(st.site_ids()[0])
+    assert st.delete(f) == 4                                          # A, B, S1, S3
+    assert [i["name"] for i in st.children(None)] == ["S2"] and st.site_ids() == [s2]
+    assert st.delete("inexistant") == 0
+
+
+def test_search_finds_names_ip_notes_and_node_descriptions(tmp_path):
+    st = ProfileStore(tmp_path)
+    f = st.create_folder("Papetière")
+    s = st.create_site(cfg("ACME", "Ligne 2", ip="10.9.8.7", noeuds={"16": "Convoyeur"},
+                           noeuds_desc={"16": "PowerFlex 525 5HP"}, notes="clé au poste de garde"), f)
+    for q in ("acme", "10.9.8.7", "powerflex", "poste de garde", "papet"):
+        assert s in st.search(q), q
+    assert st.search("zzz") == [] and st.search("  ") == []
+
+
+def test_interventions_and_snapshots(tmp_path):
+    st = ProfileStore(tmp_path)
+    s = st.create_site(cfg())
+    st.add_intervention(s, "Nettoyé la borne du noeud 12", when="2026-12-01 09:00:00")
+    st.add_intervention(s, "Mesuré 24,1 V au bout du câble", when="2026-12-02 10:00:00")
+    with pytest.raises(ValueError):
+        st.add_intervention(s, "   ")
+    assert [e["text"][:6] for e in st.interventions(s)] == ["Nettoy", "Mesuré"]
+    st.delete_intervention(s, 0)
+    assert len(st.interventions(s)) == 1
+    for i in range(105):
+        st.add_snapshot(s, {"when": f"2026-01-01 00:00:{i % 60:02d}", "n": i})
+    assert len(st.snapshots(s)) == 100 and st.last_snapshot(s)["n"] == 104 and st.last_snapshot(None) is None
+    st.delete_snapshot(s, 0)
+    assert len(st.snapshots(s)) == 99
+    assert ProfileStore(tmp_path).last_snapshot(s)["n"] == 104         # relu depuis le disque
+
+
+def test_migration_from_flat_v1_profiles(tmp_path):
+    (tmp_path / "profils.json").write_text(json.dumps({
+        "version": 1, "last": "B client", "profils": {
+            "A client": {"client": "A client", "plc_ip": "1.1.1.1"},
+            "B client": {"client": "B client", "plc_ip": "2.2.2.2", "noeuds": {"3": "Station"}}}}), encoding="utf-8")
+    st = ProfileStore(tmp_path)
+    assert sorted(i["name"] for i in st.children(None)) == ["A client", "B client"]
+    assert st.last_config().plc_ip == "2.2.2.2" and st.last_config().noeuds == {"3": "Station"}
+    assert json.loads((tmp_path / "profils.json").read_text(encoding="utf-8"))["version"] == 2   # réécrit en v2
+
+
+def test_corrupt_file_is_ignored_and_atomic_write(tmp_path):
     (tmp_path / "profils.json").write_text("{pas du json", encoding="utf-8")
     st = ProfileStore(tmp_path)
-    assert st.names() == []
-    st.save(cfg())                                                       # et on peut réécrire par-dessus
-    assert ProfileStore(tmp_path).names() == ["ACME"]
-    (tmp_path / "profils.json").write_text(json.dumps({"profils": {"X": {"comm": "usb"}}}), encoding="utf-8")
-    assert ProfileStore(tmp_path).get("X") is None                       # profil invalide: pas de plantage
-
-
-def test_write_is_atomic_no_leftover_tmp(tmp_path):
-    st = ProfileStore(tmp_path)
+    assert st.children(None) == []
     for i in range(5):
-        st.save(cfg(f"C{i}"))
+        st.create_site(cfg(f"C{i}"))
     assert [p.name for p in tmp_path.iterdir()] == ["profils.json"]
+    (tmp_path / "profils.json").write_text(json.dumps({"items": {"x": {"id": "x", "type": "site", "name": "X",
+                                                      "parent": None, "config": {"comm": "usb"}}}}), encoding="utf-8")
+    bad = ProfileStore(tmp_path)
+    assert bad.site_config("x") is None                                # profil invalide: pas de plantage
+
+
+def test_export_and_import_all(tmp_path):
+    st = ProfileStore(tmp_path / "a")
+    f = st.create_folder("Clients")
+    s = st.create_site(cfg("ACME", noeuds={"1": "Un"}), f)
+    st.add_intervention(s, "note")
+    out = tmp_path / "sauvegarde.json"
+    assert st.export_all(out) == 1
+    other = ProfileStore(tmp_path / "b")
+    other.create_site(cfg("Existant"))
+    assert other.import_all(out) == 1
+    names = [i["name"] for i in other.children(None)]
+    assert "Existant" in names and any(n.startswith("Restauré le") for n in names)       # rien n'est écrasé
+    restored = next(i for i in other.children(None) if i["name"].startswith("Restauré"))
+    inner = other.children(restored["id"])[0]                                              # dossier « Clients »
+    site = other.children(inner["id"])[0]
+    assert other.site_config(site["id"]).noeuds == {"1": "Un"} and other.interventions(site["id"])[0]["text"] == "note"
+    bad = tmp_path / "x.json"
+    bad.write_text("[]")
+    with pytest.raises(ValueError):
+        other.import_all(bad)
 
 
 def test_app_data_dir_is_per_user(monkeypatch, tmp_path):
-    import os
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("APPDATA", str(tmp_path))
     d = app_data_dir()
     assert d.parent == tmp_path and d.name in ("dnet-diag", "DNET Diag")
+
+
+def test_auto_backup_once_a_day_and_rotation(tmp_path):
+    from datetime import datetime, timedelta
+    st = ProfileStore(tmp_path)
+    assert st.auto_backup() is None                                     # rien à sauvegarder
+    st.create_site(cfg("ACME"))
+    day = datetime(2026, 12, 1, 10, 0)
+    first = st.auto_backup(today=day)
+    assert first is not None and first.name == "profils-20261201.json" and first.is_file()
+    assert st.auto_backup(today=day + timedelta(hours=3)) is None       # déjà faite aujourd'hui
+    for i in range(2, 20):
+        st.auto_backup(keep=5, today=day + timedelta(days=i))
+    names = [p.name for p in st.list_backups()]
+    assert len(names) == 5 and names == sorted(names, reverse=True) and names[0] == "profils-20261220.json"
+    # une sauvegarde automatique se restaure comme n'importe quelle sauvegarde
+    other = ProfileStore(tmp_path / "autre")
+    assert other.import_all(st.list_backups()[0]) == 1
+
+
+def test_session_log_persists_rotates_and_is_cleaned_up(tmp_path):
+    st = ProfileStore(tmp_path)
+    s = st.create_site(cfg("ACME"))
+    assert st.load_session(s) == [] and st.load_session(None) == []
+    ev = lambda i: {"when": f"2026-12-02 10:00:{i % 60:02d}", "source": "PC", "node": i % 64, "name": "",
+                    "kind": "apparition", "text": f"évén. {i}", "code": 72}
+    st.append_session(s, [ev(1), ev(2)])
+    st.append_session(s, [ev(3)])
+    assert [e["text"] for e in st.load_session(s)] == ["évén. 1", "évén. 2", "évén. 3"]
+    assert [e["text"] for e in ProfileStore(tmp_path).load_session(s, limit=2)] == ["évén. 2", "évén. 3"]
+    with open(st.session_file(s), "a", encoding="utf-8") as f:                 # ligne corrompue: ignorée
+        f.write("{pas du json\n")
+    assert len(st.load_session(s)) == 3
+    st.append_session(s, [ev(i) for i in range(5100)])                         # rotation au-delà de 5000 lignes
+    assert len(st.session_file(s).read_text(encoding="utf-8").splitlines()) <= 3004
+    st.append_session("inconnu", [ev(1)])                                      # site inexistant: ignoré
+    assert not st.session_file("inconnu").exists()
+    st.clear_session(s)
+    assert st.load_session(s) == []
+    st.append_session(s, [ev(1)])
+    st.delete(s)
+    assert not st.session_file(s).exists()                                     # supprimé avec le site

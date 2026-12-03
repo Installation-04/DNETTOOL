@@ -18,10 +18,13 @@ class Config:
     scanner: str = "Local:1"
     program_scope: Optional[str] = None  # None = tags de contrôleur; sinon nom du programme
     poll_ms: int = 1000
-    write_enabled: bool = False
+    write_enabled: bool = True          # reset des compteurs disponible par défaut (toujours confirmé à l'écran)
     noeuds: dict = field(default_factory=dict)
     noeuds_scan_list: Optional[list] = None
     path: Optional[Path] = None
+    noeuds_desc: dict = field(default_factory=dict)   # MAC -> description / équipement (texte libre)
+    notes: str = ""                                    # notes sur le site (texte libre)
+    keep_awake: bool = True                             # empêcher la veille du PC pendant la connexion (Windows)
     # Liaison série DF1 (RS-232 / adaptateur USB-série) au lieu d'EtherNet/IP
     comm: str = "ethernet"              # "ethernet" | "serial"
     serial_port: str = ""               # ex. "COM3" ou "/dev/ttyUSB0"
@@ -56,6 +59,9 @@ class Config:
     def node_name(self, mac: int) -> str:
         return self.noeuds.get(str(mac), "")
 
+    def node_desc(self, mac: int) -> str:
+        return self.noeuds_desc.get(str(mac), "")
+
 
 def _comm(v) -> str:
     v = str(v).strip().lower()
@@ -87,6 +93,41 @@ def parse_node_names(text: str) -> dict:
         if m.group(2).strip():
             names[str(mac)] = m.group(2).strip()
     return names
+
+
+NEWLINE_MARK = " ⏎ "
+
+
+def parse_node_entries(text: str) -> tuple:
+    """Une ligne par noeud: « 16 = Nom | description / équipement ». Retourne (noms, descriptions)."""
+    names, descs = {}, {}
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.match(r"^(\d{1,2})\s*[=:;,\t ]\s*(.*)$", line)
+        if not m:
+            raise ValueError(f"Ligne {n}: « {line} » — écrire le numéro puis le nom (ex. 16 = VFD convoyeur 2 | PowerFlex 525)")
+        mac = int(m.group(1))
+        if not 0 <= mac <= 63:
+            raise ValueError(f"Ligne {n}: adresse {mac} hors de 0 à 63")
+        name, _, desc = m.group(2).partition("|")
+        if name.strip():
+            names[str(mac)] = name.strip()
+        if desc.strip():
+            descs[str(mac)] = desc.strip().replace(NEWLINE_MARK.strip(), "\n")
+    return names, descs
+
+
+def format_node_entries(names: dict, descs: dict) -> str:
+    macs = sorted({int(k) for k in names} | {int(k) for k in descs})
+    lines = []
+    for m in macs:
+        line = f"{m} = {names.get(str(m), '')}"
+        if descs.get(str(m)):
+            line += " | " + descs[str(m)].replace("\n", NEWLINE_MARK)
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def parse_scan_list(text: str) -> Optional[list]:
@@ -138,6 +179,7 @@ def config_to_dict(cfg: Config) -> dict:
         "write_enabled": cfg.write_enabled, "noeuds": dict(cfg.noeuds), "noeuds_scan_list": cfg.noeuds_scan_list,
         "comm": cfg.comm, "serial_port": cfg.serial_port, "baud": cfg.baud, "parity": cfg.parity,
         "stop_bits": cfg.stop_bits, "df1_crc": cfg.df1_crc, "df1_dst": cfg.df1_dst, "df1_src": cfg.df1_src,
+        "noeuds_desc": dict(cfg.noeuds_desc), "notes": cfg.notes, "keep_awake": cfg.keep_awake,
     }
 
 
@@ -174,7 +216,7 @@ def config_from_dict(d: dict, p: Optional[Path] = None) -> Config:
         scanner=str(d.get("scanner", "Local:1")) or "Local:1",
         program_scope=d.get("program_scope") or None,
         poll_ms=max(200, int(d.get("poll_ms", 1000))),
-        write_enabled=d.get("write_enabled") is True,   # strictement true, jamais "truthy"
+        write_enabled=d.get("write_enabled", True) is True,   # absent = disponible; sinon strictement true
         noeuds={str(k): str(v) for k, v in (d.get("noeuds") or {}).items()},
         noeuds_scan_list=[int(x) for x in scan] if scan else None,
         path=p,
@@ -186,5 +228,8 @@ def config_from_dict(d: dict, p: Optional[Path] = None) -> Config:
         df1_crc=d.get("df1_crc") is True,
         df1_dst=int(d.get("df1_dst", 1)) & 0xFF,
         df1_src=int(d.get("df1_src", 0)) & 0xFF,
+        noeuds_desc={str(k): str(v) for k, v in (d.get("noeuds_desc") or {}).items()},
+        notes=str(d.get("notes", "") or ""),
+        keep_awake=d.get("keep_awake", True) is not False,
     )
     return cfg

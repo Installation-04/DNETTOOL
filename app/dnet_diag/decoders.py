@@ -152,6 +152,7 @@ class NodeRow:
     count: Optional[int]
     active_event: Optional[JournalEvent]
     duration: Optional[timedelta]
+    equip: str = ""                 # description / équipement saisi par l'utilisateur
 
 
 ETAT_LABELS = {"ok": "OK", "info": "Info", "avert": "Avertissement",
@@ -180,7 +181,7 @@ def node_ids_to_show(snap: Snapshot, scan_list: Optional[list], events: list) ->
 
 
 def build_node_rows(snap: Snapshot, names: dict, scan_list: Optional[list],
-                    book: CodeBook, events: list) -> list:
+                    book: CodeBook, events: list, descs: Optional[dict] = None) -> list:
     rows = []
     for mac in node_ids_to_show(snap, scan_list, events):
         code = int(snap.device_status[mac]) if snap.device_status and mac < len(snap.device_status) else None
@@ -195,7 +196,8 @@ def build_node_rows(snap: Snapshot, names: dict, scan_list: Optional[list],
         rows.append(NodeRow(
             mac=mac, nom=names.get(str(mac), ""), code=shown, info=info, etat=etat,
             count=int(snap.counts[mac]) if snap.counts and mac < len(snap.counts) else None,
-            active_event=ev, duration=ev.duration if ev else None))
+            active_event=ev, duration=ev.duration if ev else None,
+            equip=(descs or {}).get(str(mac), "")))
     return rows
 
 

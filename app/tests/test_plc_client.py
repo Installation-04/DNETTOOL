@@ -145,7 +145,7 @@ def test_program_scope_names():
 
 
 def test_write_refused_unless_enabled():
-    cfg = Config(plc_ip="1.2.3.4", write_enabled=False)
+    cfg = Config(plc_ip="1.2.3.4", write_enabled=False)         # désactivé explicitement pour ce site
     plc = FakePLC({})
     with pytest.raises(PermissionError):
         source(cfg, plc).write("DNET_ResetCmd", True)

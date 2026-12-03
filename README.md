@@ -1,48 +1,48 @@
 <p align="center">
-  <img src="docs/images/dnet-diag-banner-en.png" alt="DNET Diag — DeviceNet diagnostics, straight from the PLC" width="1200">
+  <img src="docs/images/dnet-diag-banner-fr.png" alt="DNET Diag — Diagnostic DeviceNet, directement de l’automate" width="1200">
 </p>
 
 <h1 align="center">DNET Diag</h1>
 
 <p align="center">
-  <strong>DeviceNet diagnostics for Allen-Bradley Logix controllers.</strong><br>
-  Fault counters, a 20-event journal with timestamps and plain-language fix suggestions, read straight from the PLC.
+  <strong>Diagnostic DeviceNet pour les automates Allen-Bradley Logix.</strong><br>
+  Compteurs de fautes, journal de 20 événements avec heures et pistes de solution en français, lus directement dans l’automate.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Installation-04/DNETTOOL/actions/workflows/ci.yml"><img src="https://github.com/Installation-04/DNETTOOL/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="https://github.com/Installation-04/DNETTOOL/releases"><img src="https://img.shields.io/github/v/release/Installation-04/DNETTOOL?include_prereleases&amp;label=version&amp;color=0f5d8c" alt="Latest version, including prereleases"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f5d8c" alt="MIT license"></a>
+  <a href="https://github.com/Installation-04/DNETTOOL/actions/workflows/ci.yml"><img src="https://github.com/Installation-04/DNETTOOL/actions/workflows/ci.yml/badge.svg?branch=main" alt="État de la CI"></a>
+  <a href="https://github.com/Installation-04/DNETTOOL/releases"><img src="https://img.shields.io/github/v/release/Installation-04/DNETTOOL?include_prereleases&amp;label=version&amp;color=0f5d8c" alt="Dernière version, préversions incluses"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-0f5d8c" alt="Licence MIT"></a>
   <img src="https://img.shields.io/badge/Windows-x64-0f5d8c" alt="Windows x64">
-  <img src="https://img.shields.io/badge/EtherNet%2FIP%20%7C%20DF1%20serial-0f5d8c" alt="EtherNet/IP and DF1 serial">
+  <img src="https://img.shields.io/badge/EtherNet%2FIP%20%7C%20DF1%20s%C3%A9rie-0f5d8c" alt="EtherNet/IP et DF1 série">
 </p>
 
-<p align="center"><strong>English</strong> · <a href="README.fr.md" lang="fr">Français</a></p>
+<p align="center"><a href="README.en.md" lang="en">English</a> · <strong>Français</strong></p>
 
 <p align="center">
-  <a href="#install-dnet-diag"><strong>Install DNET Diag</strong></a> ·
-  <a href="#screenshots">Explore the app</a> ·
-  <a href="docs/STANDARD.md">PLC standard guide</a> ·
-  <a href="https://github.com/Installation-04/DNETTOOL/releases">Downloads</a>
+  <a href="#installer-dnet-diag"><strong>Installer DNET Diag</strong></a> ·
+  <a href="#captures-décran">Explorer l’application</a> ·
+  <a href="docs/STANDARD.md">Guide du standard automate</a> ·
+  <a href="https://github.com/Installation-04/DNETTOOL/releases">Téléchargements</a>
 </p>
 
-When a DeviceNet node drops out, the scanner display only shows a number. DNET Diag reads the scanner of a **1769-SDN/B** (CompactLogix, ControlLogix or a remote module) and turns it into a clear picture: which node, which error code, since when, how many times, and what to check first.
+Quand un noeud DeviceNet décroche, l’afficheur du scanner ne montre qu’un numéro. DNET Diag lit le scanner d’un **1769-SDN/B** (CompactLogix, ControlLogix ou module distant) et en fait un portrait clair : quel noeud, quel code d’erreur, depuis quand, combien de fois, et quoi vérifier en premier.
 
-It has two parts: a small **PLC standard** (a user-defined type, a few tags and one Structured Text routine that logs faults) and a **Windows tool** that reads those tags over EtherNet/IP or a serial cable. The standard is generated from a single source file, so the same logic goes into any client's project in minutes. Nothing is hard-coded to one site, slot or scanner name.
+L’outil a deux parties : un petit **standard automate** (un type défini par l’utilisateur, quelques tags et une routine en Structured Text qui journalise les fautes) et un **outil Windows** qui lit ces tags par EtherNet/IP ou par câble série. Le standard est généré à partir d’un seul fichier source : la même logique s’installe chez n’importe quel client en quelques minutes. Rien n’est codé en dur pour un site, un slot ou un nom de scanner.
 
 > [!NOTE]
-> **Beta software.** The decoders, journal logic, exports, UI and both protocols are covered by automated tests, but reading real module tags, the `DNET_Log` structure, the serial DF1 link and the Studio 5000 imports have **not yet been validated on a real controller**. Try it on a bench or with the client's agreement before relying on it. See the [limitations](docs/STANDARD.md#7-limites-connues).
+> **Logiciel en bêta.** Les décodeurs, la logique du journal, les exports, l’interface et les deux protocoles sont couverts par des tests automatisés, mais la lecture des tags de module réels, de la structure `DNET_Log`, la liaison série DF1 et les imports dans Studio 5000 **n’ont pas encore été validés sur un vrai automate**. Essaie-le sur un banc d’essai ou avec l’accord du client avant de t’y fier. Voir les [limites connues](docs/STANDARD.md#7-limites-connues).
 
-## Install DNET Diag
+## Installer DNET Diag
 
-**Windows (recommended)**
+**Windows (recommandé)**
 
-1. Download `DNET_Diag-…-windows-x64.exe` from [Releases](https://github.com/Installation-04/DNETTOOL/releases) and check it against `SHA256SUMS.txt`.
-2. The executable is **unsigned**: if SmartScreen warns you, choose *More info → Run anyway*.
-3. Try it without a controller: `DNET_Diag.exe --demo`.
-4. Click **Client settings…**, enter the client name, the PLC address and the node names, then click **Connect**. The app **remembers every client automatically**: there is no file to edit, copy or keep next to the executable.
+1. Télécharge `DNET_Diag-…-windows-x64.exe` depuis les [Releases](https://github.com/Installation-04/DNETTOOL/releases) et vérifie-le avec `SHA256SUMS.txt`.
+2. L’exécutable n’est **pas signé** : si SmartScreen affiche un avertissement, choisis *Informations complémentaires → Exécuter quand même*.
+3. Essaie-le sans automate : `DNET_Diag.exe --demo`.
+4. Clique sur **Réglages du client…**, entre le nom du client, l’adresse de l’automate et les noms des noeuds, puis clique sur **Connecter**. L’application **mémorise chaque client automatiquement** : aucun fichier à modifier, à copier ni à garder à côté de l’exécutable.
 
-**From source** (Python 3.11+, with `tkinter`)
+**Depuis les sources** (Python 3.11+, avec `tkinter`)
 
 ```sh
 git clone https://github.com/Installation-04/DNETTOOL.git
@@ -51,141 +51,154 @@ pip install -r requirements.txt
 python run_dnet_diag.py --demo
 ```
 
-To install the **PLC standard** in a client's project, download `DNET-Standard-automate.zip` from the release (or run `python plc/make_l5x.py`) and follow the [step-by-step guide](docs/STANDARD.md).
+Pour installer le **standard automate** dans le projet d’un client, télécharge `DNET-Standard-automate.zip` depuis la release (ou lance `python plc/make_l5x.py`) et suis le [guide pas à pas](docs/STANDARD.md).
 
 <details>
-<summary>Command-line options</summary>
+<summary>Options de la ligne de commande</summary>
 
 <br>
 
 ```sh
-DNET_Diag.exe --demo                                  # simulated data, no controller needed
-DNET_Diag.exe --connect                               # connect on startup to the last client used
-DNET_Diag.exe --ip 192.168.1.10                       # override the PLC address
-DNET_Diag.exe --config acme.json                      # advanced: start from an exported settings file
-DNET_Diag.exe --serial COM3 --baud 19200              # serial DF1 instead of EtherNet/IP
-DNET_Diag.exe --theme light                           # light theme (dark by default)
+DNET_Diag.exe --demo                                  # données simulées, sans automate
+DNET_Diag.exe --connect                               # connexion au démarrage, au dernier client utilisé
+DNET_Diag.exe --ip 192.168.1.10                       # remplace l'adresse de l'automate
+DNET_Diag.exe --config acme.json                      # avancé : partir d'un fichier de réglages exporté
+DNET_Diag.exe --serial COM3 --baud 19200              # DF1 série au lieu d'EtherNet/IP
+DNET_Diag.exe --theme light                           # thème clair (sombre par défaut)
 ```
 
 </details>
 
-## What you can do
+## Ce que tu peux faire
 
-| For your service call | In DNET Diag |
+| Pour ton appel de service | Dans DNET Diag |
 | --- | --- |
-| **See the state at a glance** | A large banner: green *DeviceNet OK*, red *DEVICENET FAULT*, plus the scanner state (Run, Idle, Faulted, Disabled) and the node count in fault. |
-| **Find the failing node** | Node grid with name, MAC ID, status color, error code in plain French, fault counter and the duration of the active fault. Click a node for the probable cause and recommended actions. |
-| **Know when it happened** | Journal of the last 20 faults, newest first, with appearance time, disappearance time and duration, computed from the **PLC clock** (not the laptop's). Filter by node. |
-| **Understand the scanner** | Every `StatusRegister` bit explained, scanner address and status, scrolling device. Nothing is invented: `DnetPowerDetect` is shown as read, marked *to be validated*. |
-| **Trust the times** | If the PLC clock was never set (times like 1998-01-01), the tool says so instead of showing a 29-year fault, and warns when the PLC clock differs from your laptop's. |
-| **Look up any code** | Searchable dictionary of the DeviceNet status codes 65–99 with cause and action; unknown codes point to the 1769-UM009 manual. |
-| **Get fix suggestions** | A **Diagnostic** tab with leads to check on site: many nodes down at once points to the 24 V supply, the trunk cable or the terminations rather than to as many failed devices; code 72 vs 78 tells a recent outage from a node that never came up; repeated faults suggest an intermittent connector. They are leads, not conclusions. |
-| **See the whole network** | An 8×8 **map** of all 64 addresses colored by state (fault, warning, OK, absent, scanner); click a cell for the details. |
-| **Catch what the journal misses** | A **Session** tab that notes every change while you are connected (node falls, comes back, code changes, scanner mode changes, link lost), with an optional **sound alert**. Useful when the PLC clock is wrong. |
-| **Spot the troublemakers** | A **Statistics** tab ranking nodes by fault count, with average and total duration. |
-| **Work for many clients** | A client menu: each client's address, node names and settings are **remembered automatically**. Rename nodes right from the node details. |
-| **Write the report** | CSV of the journal and counters, PDF report, and a **Copy summary** button that puts a short text in the clipboard for your intervention report. |
-| **Stay safe** | **Read-only** by default. The only write is the counters reset, disabled until you tick *Allow counters reset* in the client settings, and confirmed on screen. |
-| **Work anywhere** | EtherNet/IP (CompactLogix: IP only; ControlLogix: IP and slot) or serial DF1 over RS-232 or a USB-serial adapter. Reads run in a background thread with automatic reconnection and a latency indicator. |
+| **Voir l’état d’un coup d’œil** | Un grand bandeau : vert *DeviceNet OK*, rouge *DÉFAUT DEVICENET*, avec l’état du scanner (Run, Idle, Faulted, Disabled) et le nombre de noeuds en défaut. |
+| **Trouver le noeud fautif** | Grille des noeuds avec nom, MAC ID, couleur d’état, code d’erreur en français, compteur de fautes et durée de la faute active. Un clic sur un noeud donne la cause probable et les actions recommandées. |
+| **Savoir quand c’est arrivé** | Journal des 20 dernières fautes, de la plus récente à la plus ancienne, avec heure d’apparition, heure de disparition et durée, calculées sur l’**horloge de l’automate** (pas celle du portable). Filtre par noeud. |
+| **Comprendre le scanner** | Chaque bit de `StatusRegister` expliqué, adresse et statut du scanner, device scrolling. Rien n’est inventé : `DnetPowerDetect` s’affiche tel que lu, avec la mention *à valider*. |
+| **Se fier aux heures** | Si l’horloge de l’automate n’a jamais été réglée (heures comme 1998-01-01), l’outil le dit au lieu d’afficher une faute de 29 ans, et avertit quand l’horloge de l’automate diffère de celle du portable. |
+| **Chercher un code** | Dictionnaire consultable des codes d’état DeviceNet 65 à 99 avec cause et action; un code inconnu renvoie au manuel 1769-UM009. |
+| **Obtenir des pistes** | Un onglet **Diagnostic** avec des pistes à vérifier sur place : beaucoup de noeuds en défaut en même temps pointent vers l’alimentation 24 V, le câble principal ou les terminaisons plutôt que vers autant d’appareils en panne; le code 72 ou 78 distingue une coupure récente d’un noeud qui n’a jamais communiqué; des fautes répétées suggèrent un connecteur intermittent. Ce sont des pistes, pas des conclusions. |
+| **Voir tout le réseau** | Une **carte** 8×8 des 64 adresses colorées selon l’état (défaut, avertissement, OK, absent, scanner); un clic sur une case donne le détail. |
+| **Attraper ce que le journal rate** | Un onglet **Session** qui note tout changement pendant ta connexion (noeud qui tombe, qui revient, code qui change, mode du scanner, lien perdu), avec une **alerte sonore** facultative. Utile quand l’horloge de l’automate est fausse. |
+| **Surveiller toute la nuit** | Laisse le portable branché : le journal de **Session** est gardé par site et survit à la fermeture de l’application, un noeud qui **tombe trois fois en une heure** est signalé comme intermittent dans l’onglet Diagnostic, et Windows ne se met pas en veille (désactivable). |
+| **Repérer les fautifs** | Un onglet **Statistiques** qui classe les noeuds par nombre de fautes, avec durée moyenne et totale. |
+| **Organiser clients et sites** | Un panneau **Clients et sites** avec **dossiers et sous-dossiers**, une recherche, et déplacer / renommer / supprimer. Chaque site garde ses réglages de connexion, les **noms et descriptions des noeuds** (équipement, notes), des **notes sur le site** et son propre historique. Rien à enregistrer à la main : tout est mémorisé automatiquement. |
+| **Garder un historique** | Un onglet **Historique** avec des notes d’intervention datées et des **visites** enregistrées (une photo du réseau et des compteurs). L’onglet Statistiques montre ensuite l’écart depuis ta dernière visite. |
+| **Sauvegarder et restaurer** | Une copie de tout est faite **automatiquement chaque jour** (les 14 dernières sont gardées); **Sauvegarder tout…** et **Restaurer…** déplacent tout sur un autre poste. Une restauration n’écrase jamais rien : elle va dans un nouveau dossier. |
+| **Rédiger le rapport** | CSV du journal et des compteurs, rapport PDF et un bouton **Copier résumé** qui met un texte court dans le presse-papiers pour ton rapport d’intervention. |
+| **Remettre les compteurs à zéro** | **Reset compteurs** est disponible par défaut et demande toujours une confirmation à l’écran. C’est la seule écriture de l’outil (`DNET_ResetCmd`); on peut la désactiver par site dans les réglages du client pour garder l’outil strictement en lecture seule. |
+| **Travailler partout** | EtherNet/IP (CompactLogix : IP seule; ControlLogix : IP et slot) ou DF1 série par RS-232 ou adaptateur USB-série. La lecture se fait dans un thread séparé, avec reconnexion automatique et indicateur de latence. |
 
-If the standard is not installed in the controller, the tool says so clearly and still shows the scanner state instead of failing. If the installed standard is newer than the tool supports, it warns you.
+Si le standard n’est pas installé dans l’automate, l’outil le dit clairement et affiche quand même l’état du scanner au lieu de planter. Si le standard installé est plus récent que ce que l’outil supporte, il avertit.
 
-## Screenshots
+## Captures d’écran
 
-### Your network at a glance
+### Ton réseau d’un coup d’œil
 
-The banner and the node grid. Here, node 16 has been absent (code 78) for 17 minutes. Shown in demo mode with the dark theme.
+Le bandeau et la grille des noeuds. Ici, le noeud 16 est absent (code 78) depuis 17 minutes. Mode démo, thème sombre.
 
-![Node grid with an active fault on node 16, dark theme](docs/images/noeuds-dark.png)
+![Grille des noeuds avec une faute active sur le noeud 16, thème sombre](docs/images/noeuds-dark.png)
 
-### Probable cause and what to do
+### Cause probable et quoi faire
 
-Click a node to see the cause and the recommended actions, how long the fault has been active and how many times it happened since the last reset.
+Un clic sur un noeud affiche la cause et les actions recommandées, depuis combien de temps la faute est active et combien de fois elle est survenue depuis le dernier reset.
 
-![Node detail with probable cause and recommended action](docs/images/detail-noeud-dark.png)
+![Détail d'un noeud avec cause probable et action recommandée](docs/images/detail-noeud-dark.png)
 
-### See the whole network
+### Tout le réseau d’un coup d’œil
 
-All 64 DeviceNet addresses at a glance. Here a network outage takes down nodes 12 to 19 at the same time (simulated data).
+Les 64 adresses DeviceNet. Ici, une panne de réseau fait tomber les noeuds 12 à 19 en même temps (données simulées).
 
-![Network map with nodes 12 to 19 in fault](docs/images/reseau-dark.png)
+![Carte du réseau avec les noeuds 12 à 19 en défaut](docs/images/reseau-dark.png)
 
-### Fix suggestions
+### Pistes de diagnostic
 
-When many nodes drop together, the tool points to a common cause and lists what to check, in order.
+Quand plusieurs noeuds tombent ensemble, l’outil pointe une cause commune et liste quoi vérifier, dans l’ordre.
 
-![Diagnostic tab with suggested leads](docs/images/diagnostic-dark.png)
+![Onglet Diagnostic avec des pistes](docs/images/diagnostic-dark.png)
 
-### The journal of the last 20 faults
+### Le journal des 20 dernières fautes
 
-Newest first, with appearance and disappearance times and the duration of each fault. The active fault is highlighted.
+De la plus récente à la plus ancienne, avec les heures d’apparition et de disparition et la durée de chaque faute. La faute active est en rouge.
 
-![Fault journal, dark theme](docs/images/journal-dark.png)
+![Journal des fautes, thème sombre](docs/images/journal-dark.png)
 
-### What changed while you were connected
+### Ce qui a changé pendant ta connexion
 
-![Session tab listing live events](docs/images/session-dark.png)
+![Onglet Session avec les événements en direct](docs/images/session-dark.png)
 
-### Per-client settings, remembered automatically
+### Dossiers, sites et descriptions de noeuds
 
-![Client settings window](docs/images/reglages-dark.png)
+Les clients et les sites en dossiers et sous-dossiers à gauche, avec une colonne « Équipement » tirée des descriptions de noeuds. Tout est mémorisé automatiquement.
 
-### Scanner status and the code dictionary
+![Panneau Clients et sites avec dossiers, et colonne Équipement](docs/images/noeuds-dark.png)
 
-Every status bit with its explanation, and a searchable dictionary of the DeviceNet codes.
+### Historique du site
 
-![Scanner tab with the status register bits](docs/images/scanner-dark.png)
-![Searchable code dictionary](docs/images/codes-dark.png)
+Des notes datées et des visites enregistrées pour chaque site.
 
-### Light theme, for a bright plant floor
+![Onglet Historique avec des notes et une visite enregistrée](docs/images/historique-dark.png)
 
-![Node grid with the light theme](docs/images/noeuds-light.png)
+### Réglages par site, mémorisés automatiquement
 
-## How it works
+![Fenêtre des réglages du client](docs/images/reglages-dark.png)
+
+### Statut du scanner et dictionnaire des codes
+
+Chaque bit d’état avec son explication, et un dictionnaire consultable des codes DeviceNet.
+
+![Onglet Scanner avec les bits du registre d'état](docs/images/scanner-dark.png)
+![Dictionnaire des codes avec recherche](docs/images/codes-dark.png)
+
+### Thème clair, pour une usine bien éclairée
+
+![Grille des noeuds en thème clair](docs/images/noeuds-light.png)
+
+## Comment ça marche
 
 ```
-Scanner 1769-SDN/B ──► PLC routine DNET_STATUS ──► tags DNET_Count / DNET_Log / …
-                                                         │
-                         EtherNet/IP  (pycomm3)  ◄───────┤
-                         serial DF1   (RS-232)   ◄───────┘
-                                   │
-                                   ▼
-                         DNET Diag (Windows)  ──►  screen · CSV · PDF · clipboard
+Scanner 1769-SDN/B ──► routine DNET_STATUS ──► tags DNET_Count / DNET_Log / …
+                                                     │
+                       EtherNet/IP  (pycomm3)  ◄─────┤
+                       DF1 série    (RS-232)   ◄─────┘
+                                 │
+                                 ▼
+                       DNET Diag (Windows)  ──►  écran · CSV · PDF · presse-papiers
 ```
 
-The routine detects the rising and falling edge of each node's failure bit, counts the faults and writes them into a circular journal of 20 events. The tool only reads those tags and the scanner's module tags (`Local:1:I.Status…`).
+La routine détecte le front montant et descendant du bit de défaut de chaque noeud, compte les fautes et les écrit dans un journal circulaire de 20 événements. L’outil ne fait que lire ces tags et les tags de module du scanner (`Local:1:I.Status…`).
 
-## Choose how you connect
+## Choisir le mode de connexion
 
-| Access | How to use it |
+| Accès | Comment l’utiliser |
 | --- | --- |
-| **EtherNet/IP** | Default. Enter the controller's IP address in **Client settings…**. For a quick service call, a direct Ethernet cable and a fixed IP on your laptop is enough. |
-| **Serial DF1** | For controllers without Ethernet. RS-232 port of the CPU, optionally through a USB-serial adapter (`--serial COM3`). Same tags, slower cycle. [Serial guide](docs/STANDARD.md#4-branchement-du-portable-à-lautomate). |
-| **CPU USB port** | Not supported: it is not a COM port and uses Rockwell's own USB driver. |
-| **Demo** | `--demo`: simulated data with a node in fault, past events and varied counters. |
+| **EtherNet/IP** | Par défaut. Entre l’adresse IP de l’automate dans **Réglages du client…**. Pour un dépannage rapide, un câble Ethernet direct et une IP fixe sur le portable suffisent. |
+| **DF1 série** | Pour les automates sans Ethernet. Port RS-232 de la CPU, au besoin avec un adaptateur USB-série (`--serial COM3`). Mêmes tags, cycle plus lent. [Guide série](docs/STANDARD.md#4-branchement-du-portable-à-lautomate). |
+| **Port USB de la CPU** | Non supporté : ce n’est pas un port COM, il passe par le driver USB de Rockwell. |
+| **Démo** | `--demo` : données simulées avec un noeud en défaut, des événements passés et des compteurs variés. |
 
-## Install the PLC standard
+## Installer le standard automate
 
-The standard version is stored in `DNET_StdVersion` (currently **1**); the tool reads it and warns if it is missing or newer than it supports. Generate the files for a client:
+La version du standard est stockée dans `DNET_StdVersion` (actuellement **1**) : l’outil la lit et avertit si elle est absente ou plus récente que celle qu’il supporte. Génère les fichiers d’un client :
 
 ```sh
 python plc/make_l5x.py --scanner "Local:1" --program MainProgram --routine DNET_STATUS --controller-name PCL_200
 ```
 
-`--scanner` also accepts a remote module name (for example `SDN_Remote`), and tags can live in the program or the controller scope. The generator refuses a routine that breaks the known Logix constraints (array element used as an index, non-simple bit index).
+`--scanner` accepte aussi le nom d’un module distant (par exemple `SDN_Remote`), et les tags peuvent être au scope programme ou contrôleur. Le générateur refuse une routine qui viole les contraintes Logix connues (élément de tableau comme index, index de bit non simple).
 
-The safe path is the **UDT L5X + tag CSV + pasted routine**. A complete L5X program is also generated but is **experimental**. The full procedure, the Logix constraints and the troubleshooting table are in the [PLC standard guide](docs/STANDARD.md) (in French).
+La voie sûre est **l’UDT en L5X + le CSV de tags + la routine copiée-collée**. Un programme L5X complet est aussi généré, mais il est **expérimental**. La procédure complète, les contraintes Logix et le tableau de dépannage sont dans le [guide du standard automate](docs/STANDARD.md).
 
-## Documentation and contributing
+## Documentation et contribution
 
-The interface and the detailed guides are in French; this page is also [available in French](README.fr.md).
+- **Installer et configurer :** [guide du standard automate](docs/STANDARD.md). Fichiers de réglages facultatifs à importer ou exporter : [exemple EtherNet/IP](config/exemple_client.json), [exemple série](config/exemple_serie.json).
+- **Développer et contribuer :** [guide de contribution](CONTRIBUTING.md); lance les tests avec `python -m pytest -q` (sous Linux sans écran : `xvfb-run -a python -m pytest -q`).
+- **Suivre le projet :** [journal des changements](CHANGELOG.md), [releases](https://github.com/Installation-04/DNETTOOL/releases), [suivi des issues](https://github.com/Installation-04/DNETTOOL/issues) et [politique de sécurité](SECURITY.md).
 
-- **Install and configure:** [PLC standard guide](docs/STANDARD.md). Optional settings files to import or export: [EtherNet/IP example](config/exemple_client.json), [serial example](config/exemple_serie.json).
-- **Develop and contribute:** [contribution guide](CONTRIBUTING.md); run the tests with `python -m pytest -q` (on Linux without a display: `xvfb-run -a python -m pytest -q`).
-- **Follow the project:** [changelog](CHANGELOG.md), [releases](https://github.com/Installation-04/DNETTOOL/releases), [issue tracker](https://github.com/Installation-04/DNETTOOL/issues) and [security policy](SECURITY.md).
+Les retours du terrain sont la contribution la plus utile en ce moment : une capture d’écran ou le message exact d’un vrai automate aide plus que tout.
 
-Field feedback is the most useful contribution right now: a screenshot or the exact message from a real controller helps more than anything.
+## Licence
 
-## License
-
-DNET Diag is released under the [MIT license](LICENSE). It is a diagnostic aid and does not replace the controller's own documentation or your plant's safety procedures.
+DNET Diag est publié sous [licence MIT](LICENSE). C’est une aide au diagnostic : il ne remplace ni la documentation de l’automate ni les procédures de sécurité de l’usine.

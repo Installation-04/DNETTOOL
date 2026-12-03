@@ -245,9 +245,9 @@ def describe_error(e: Exception) -> str:
         return raw          # message série déjà explicite
     if isinstance(e, (ConnectionError, OSError, TimeoutError)) or "failed to open" in str(e) \
             or type(e).__name__ == "CommError":
-        return ("Connexion à l'automate impossible (vérifier l'IP, cpu_slot, le câble/la switch "
-                "et le pare-feu). " + raw)
-    return raw
+        return ("Connexion à l'automate impossible (vérifier l'adresse IP, le slot de la CPU, le câble ou la "
+                "switch, et le pare-feu). Détail technique : " + raw)
+    return "Erreur de communication. Détail technique : " + raw
 
 
 # ---------------------------------------------------------------------------- thread

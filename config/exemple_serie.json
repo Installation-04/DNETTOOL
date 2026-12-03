@@ -11,7 +11,7 @@
   "scanner": "Local:1",
   "program_scope": null,
   "poll_ms": 2000,
-  "write_enabled": false,
+  "write_enabled": true,
   "noeuds": { "16": "VFD convoyeur 2", "3": "Station I/O A" },
   "noeuds_scan_list": [3, 16]
 }

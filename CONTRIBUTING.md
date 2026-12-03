@@ -25,7 +25,7 @@ Sous Linux, `tkinter` vient du paquet système (`python3-tk`).
 Chaque PR ajoute une ligne sous **[Non publié]** dans `CHANGELOG.md`. Une version (SemVer) se publie en mettant à jour `app/dnet_diag/__init__.py` et le `CHANGELOG.md`, puis soit en poussant le tag `vX.Y.Z`, soit depuis GitHub (*Actions → Release → Run workflow*, version sans le `v`, qui crée le tag) : le workflow *Release* construit l'exécutable Windows et publie la release.
 
 ## Exigences
-- **Lecture seule par défaut.** Toute nouvelle écriture dans l'automate doit être derrière l'autorisation d'écriture des réglages du client (`write_enabled`) et une confirmation.
+- **Écritures minimales.** Le reset des compteurs est la seule écriture. Toute nouvelle écriture dans l'automate doit passer par l'autorisation `write_enabled` des réglages du site, demander une confirmation à l'écran et être testée.
 - Rien de spécifique à un client, à un slot ou à un nom de scanner codé en dur.
 - Interface en français québécois : « HMI » (pas « IHM »), « la switch » ou « l'interrupteur » (pas « le switch »), « du Gateway ».
 - Les décodeurs et les protocoles doivent être testés (voir `app/tests/`, y compris le simulateur DF1).

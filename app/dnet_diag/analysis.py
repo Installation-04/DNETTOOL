@@ -59,7 +59,11 @@ def clock_issue(vm: ViewModel, pc_now: Optional[datetime] = None) -> Optional[st
     return None
 
 
-def diagnose(vm: ViewModel, pc_now: Optional[datetime] = None) -> list:
+FLAP_MIN = 3                 # chutes d'un même noeud dans la fenêtre => problème intermittent
+FLAP_WINDOW = timedelta(minutes=60)
+
+
+def diagnose(vm: ViewModel, pc_now: Optional[datetime] = None, session_events: Optional[list] = None) -> list:
     """Pistes de diagnostic, de la plus grave à la moins grave. Ce sont des pistes à vérifier
     sur place, pas des conclusions."""
     hints: list = []
@@ -123,6 +127,15 @@ def diagnose(vm: ViewModel, pc_now: Optional[datetime] = None) -> list:
                           "Problème intermittent probable: connecteur, alimentation du device, bruit électrique, "
                           "câble pincé ou terminaison.", [r.mac]))
 
+    # Noeuds qui « battent » (tombent et reviennent à répétition), vus pendant la session
+    for mac, n in flapping_nodes(session_events or []).items():
+        r = next((x for x in vm.rows if x.mac == mac), None)
+        nom = f" ({r.nom})" if r and r.nom else (f" ({vm.cfg.node_name(mac)})" if vm.cfg.node_name(mac) else "")
+        hints.append(Hint("warn", f"Noeud {mac}{nom}: {n} chutes en moins d'une heure",
+                          "Il tombe et revient à répétition: problème intermittent probable. À vérifier: connecteur ou "
+                          "borne desserrée, câble pincé ou abîmé, alimentation du device, bruit électrique près d'un "
+                          "variateur, terminaison ou mise à la terre.", [mac]))
+
     # Horloge de l'automate
     issue = clock_issue(vm, pc_now)
     if issue:
@@ -138,6 +151,43 @@ def diagnose(vm: ViewModel, pc_now: Optional[datetime] = None) -> list:
         hints.append(Hint("info", "Aucune piste: pas de défaut actif",
                           "Le réseau et le scanner ne signalent rien. Consulter le journal pour les fautes passées."))
     return hints
+
+
+def flapping_nodes(events: list) -> dict:
+    """{MAC: nombre de chutes} pour les noeuds tombés au moins FLAP_MIN fois dans la dernière heure notée."""
+    falls = [e for e in events if e.kind == "apparition" and e.node is not None]
+    if not falls:
+        return {}
+    ref = max(e.when for e in events)
+    out = {}
+    for e in falls:
+        if ref - e.when <= FLAP_WINDOW:
+            out[e.node] = out.get(e.node, 0) + 1
+    return {m: n for m, n in out.items() if n >= FLAP_MIN}
+
+
+def detected_nodes(vm: ViewModel) -> list:
+    """Noeuds présents sur le réseau d'après le scanner (statut ≠ 0, hors scanner), pour remplir la liste à afficher."""
+    snap = vm.snap
+    macs = set()
+    for i, c in enumerate((snap.device_status or [])[:NODE_COUNT]):
+        if int(c) != 0 and i != snap.scanner_address:
+            macs.add(i)
+    return sorted(macs)
+
+
+def event_to_dict(e: "LiveEvent") -> dict:
+    return {"when": e.when.strftime("%Y-%m-%d %H:%M:%S"), "source": e.source, "node": e.node, "name": e.name,
+            "kind": e.kind, "text": e.text, "code": e.code}
+
+
+def event_from_dict(d: dict) -> Optional["LiveEvent"]:
+    try:
+        return LiveEvent(datetime.strptime(d["when"], "%Y-%m-%d %H:%M:%S"), str(d.get("source", "PC")),
+                         d.get("node"), str(d.get("name", "")), str(d.get("kind", "connexion")), str(d["text"]),
+                         d.get("code"))
+    except (KeyError, ValueError, TypeError):
+        return None
 
 
 # ----------------------------------------------------------------------- carte du réseau
@@ -198,8 +248,12 @@ class SessionTracker:
         self._scanner: Optional[str] = None
         self._connected: Optional[bool] = None
 
-    def reset(self):
+    def reset(self, previous: Optional[list] = None):
+        """Repart de zéro. `previous`: événements d'une session passée (du plus ancien au plus récent)."""
         self.__init__()
+        if previous:
+            evs = [e for e in (event_from_dict(d) for d in previous) if e is not None]
+            self.events = list(reversed(evs))[: self.MAX_EVENTS]
 
     def _stamp(self, vm: ViewModel, pc_now):
         plc = vm.plc_now
@@ -281,3 +335,44 @@ def bar(value: int, maximum: int, width: int = 20) -> str:
     if not maximum or value <= 0:
         return ""
     return "█" * max(1, round(width * value / maximum))
+
+
+# ------------------------------------------------------------- visites (historique du site)
+def make_snapshot(vm: ViewModel, note: str = "", pc_now: Optional[datetime] = None) -> dict:
+    """Photo de l'état du réseau à enregistrer dans l'historique du site (une « visite »)."""
+    from .decoders import format_dt
+    now = pc_now or datetime.now()
+    return {
+        "when": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "plc_time": format_dt(vm.plc_now) if vm.plc_now else None,
+        "any_fault": bool(vm.any_fault) or bool(vm.faulted),
+        "scanner": vm.scanner_label,
+        "faulted": [{"mac": r.mac, "code": r.code, "nom": r.nom} for r in vm.faulted],
+        "counts": {str(i): int(c) for i, c in enumerate((vm.snap.counts or [])[:NODE_COUNT]) if int(c) > 0},
+        "note": note.strip(),
+    }
+
+
+def delta_since(vm: ViewModel, snap: Optional[dict]) -> dict:
+    """Fautes supplémentaires par noeud depuis la visite enregistrée (MAC -> écart, seulement ≠ 0)."""
+    if not snap:
+        return {}
+    old = {int(k): int(v) for k, v in snap.get("counts", {}).items()}
+    out = {}
+    for i, c in enumerate((vm.snap.counts or [])[:NODE_COUNT]):
+        d = int(c) - old.get(i, 0)
+        if d != 0:
+            out[i] = d
+    return out
+
+
+def describe_snapshot(snap: dict) -> str:
+    """Résumé d'une visite pour la liste de l'historique."""
+    f = snap.get("faulted", [])
+    state = (f"{len(f)} noeud{'s' if len(f) > 1 else ''} en défaut" if f
+             else ("défaut DeviceNet" if snap.get("any_fault") else "réseau OK"))
+    total = sum(int(v) for v in snap.get("counts", {}).values())
+    txt = f"{state}; scanner {snap.get('scanner', '?')}; {total} faute{'s' if total > 1 else ''} comptée{'s' if total > 1 else ''}"
+    if snap.get("note"):
+        txt += f" — {snap['note']}"
+    return txt

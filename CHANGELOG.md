@@ -4,6 +4,17 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.1.0-beta.4] - 2026-12-03
+
+- Langue : toutes les boîtes de dialogue de confirmation et de saisie sont maintenant en français (« Oui/Non », « Annuler »…), au lieu de celles du système qui suivent la langue de Windows; le README affiché par défaut sur GitHub est en français (`README.en.md` pour l'anglais).
+
+- Organisation : panneau **Clients et sites** avec dossiers et sous-dossiers (créer, renommer, déplacer, supprimer, chercher par nom, IP, noeud ou note); chaque site garde ses réglages, ses notes, ses descriptions de noeuds et son historique. Les anciens clients sont repris automatiquement.
+- Noeuds : **descriptions / équipement** (colonne dédiée, détail du noeud, rapport PDF, résumé) et **notes du site**.
+- Historique : onglet **Historique** (notes d'intervention datées, visites enregistrées) et colonne « Depuis la visite » dans les statistiques.
+- Sauvegardes : copie automatique quotidienne (14 jours gardés), **Sauvegarder tout…** et **Restaurer…** (dans un nouveau dossier, sans rien écraser).
+- Reset des compteurs **disponible par défaut** (toujours confirmé à l'écran); désactivable par site.
+- Surveillance longue : journal de **session persistant** par site (relu à l'ouverture, 5000 événements max), piste « intermittent » quand un noeud tombe 3 fois en moins d'une heure, **mise en veille de Windows empêchée** pendant la connexion (désactivable), historique du noeud dans son détail, bouton « Remplir depuis le réseau » pour la liste des noeuds.
+
 ## [0.1.0-beta.3] - 2026-12-02
 
 - Réglages dans l'interface : fenêtre **Réglages du client…** (client, site, connexion Ethernet ou série, scanner, programme, intervalle, noeuds à afficher, noms des noeuds, autorisation du reset). Aucun fichier JSON à créer : chaque client est **mémorisé automatiquement** dans le dossier de données de l'utilisateur, avec un menu pour passer d'un client à l'autre; import/export d'un fichier de réglages facultatif.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 from datetime import datetime
 from pathlib import Path
+from typing import Optional
 from xml.sax.saxutils import escape
 
 from .analysis import LEVEL_ORDER, diagnose
@@ -86,7 +87,9 @@ def summary_text(vm: ViewModel) -> str:
         return "\n".join(lines)
     lines.append(f"Défaut DeviceNet actif (scanner: {vm.scanner_label}).")
     for r in faulted:
-        who = f"Noeud {r.mac}" + (f" ({r.nom})" if r.nom else "")
+        who = f"Noeud {r.mac}" + (f" ({r.nom}" + (f", {r.equip}" if r.equip else "") + ")" if r.nom else
+                                  (f" ({r.equip})" if r.equip else ""))
+        who = who.replace("\n", " ")
         if not r.active_event:
             since = ""
         elif r.active_event.clock_suspect:
@@ -115,7 +118,7 @@ def _p(text) -> str:
     return escape(s)
 
 
-def pdf_report(path, vm: ViewModel):
+def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -135,6 +138,8 @@ def pdf_report(path, vm: ViewModel):
             ["Date du rapport", datetime.now().strftime("%Y-%m-%d %H:%M")],
             ["Heure de l'automate", format_dt(vm.plc_now)],
             ["Scanner", f"{vm.cfg.scanner} (état: {vm.scanner_label})"]]
+    if vm.cfg.notes:
+        info.append(["Notes du site", vm.cfg.notes])
     t = Table([[Paragraph(_p(a), body), Paragraph(_p(b), body)] for a, b in info],
               colWidths=[45 * mm, 130 * mm])
     t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey),
@@ -183,11 +188,17 @@ def pdf_report(path, vm: ViewModel):
 
     el.append(Paragraph("État des noeuds", h2))
     if vm.rows:
-        data = [[r.mac, r.nom, r.code if r.code is not None else "-", ETAT_LABELS.get(r.etat, r.etat),
-                 "-" if r.count is None else r.count] for r in vm.rows]
+        data = [[r.mac, r.nom, r.equip.replace("\n", " "), r.code if r.code is not None else "-",
+                 ETAT_LABELS.get(r.etat, r.etat), "-" if r.count is None else r.count] for r in vm.rows]
         bad = [i for i, r in enumerate(vm.rows) if r.etat == "faute"]
-        el.append(table(["Noeud", "Nom", "Code", "État", "Fautes comptées"], data,
-                        [14 * mm, 70 * mm, 16 * mm, 38 * mm, 32 * mm], bad))
+        el.append(table(["Noeud", "Nom", "Équipement", "Code", "État", "Fautes"], data,
+                        [14 * mm, 38 * mm, 62 * mm, 14 * mm, 30 * mm, 18 * mm], bad))
+
+    if interventions:
+        el.append(Paragraph("Notes d'intervention récentes", h2))
+        for e in sorted(interventions, key=lambda e: e["when"], reverse=True)[:8]:
+            el.append(Paragraph(f"<b>{_p(e['when'][:16])}</b> - {_p(e['text'])}", small))
+            el.append(Spacer(1, 2))
 
     el.append(Paragraph("Journal des fautes (du plus récent au plus ancien)", h2))
     if vm.events:
