@@ -6,7 +6,7 @@ import queue
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, ttk
 from typing import Optional
 
 import customtkinter as ctk
@@ -27,6 +27,7 @@ from ..models import STATUS_BITS, Snapshot
 from ..plc_client import PLCSource, Poller
 from ..profiles import NO_NAME, ProfileStore, site_label
 from ..view import ViewModel, build_view
+from .dialogs import ask_string, ask_yes_no
 from .theme import PALETTES, apply_tree_style, configure_row_tags
 
 FONT = "Segoe UI"
@@ -490,7 +491,7 @@ class App(ctk.CTk):
     def new_folder(self):
         if self.store is None:
             return
-        name = simpledialog.askstring("Nouveau dossier", "Nom du dossier :", parent=self)
+        name = ask_string(self, "Nouveau dossier", "Nom du dossier :")
         if name is None:
             return
         self.create_folder(name)
@@ -535,7 +536,7 @@ class App(ctk.CTk):
                 self._switch_site(iid)
             self.open_client_dialog()
             return
-        name = simpledialog.askstring("Renommer le dossier", "Nouveau nom :", initialvalue=it["name"], parent=self)
+        name = ask_string(self, "Renommer le dossier", "Nouveau nom :", it["name"])
         if name:
             try:
                 self.store.rename_folder(iid, name)
@@ -606,8 +607,8 @@ class App(ctk.CTk):
         n = 1 + len(self.store.descendants(iid))
         what = (f"le dossier « {it['name']} » et tout son contenu ({n} éléments)" if it["type"] == "folder" and n > 1
                 else f"« {it['name']} »")
-        if messagebox.askyesno("Supprimer", f"Supprimer {what} ?\n\nLes réglages, notes et visites enregistrées seront perdus.",
-                               icon="warning", default="no", parent=self):
+        if ask_yes_no(self, "Supprimer", f"Supprimer {what} ?\n\nLes réglages, notes et visites enregistrées seront perdus.",
+                      danger=True, yes="Supprimer", no="Annuler"):
             self.remove_item(iid)
 
     def remove_item(self, iid: str):
@@ -1260,7 +1261,7 @@ class App(ctk.CTk):
             self._toast("Choisis d'abord un site enregistré (☰ Clients).", "info")
             return
         if text is None:
-            text = simpledialog.askstring("Note d'intervention", "Note (ce qui a été vu, mesuré ou fait) :", parent=self)
+            text = ask_string(self, "Note d'intervention", "Note (ce qui a été vu, mesuré ou fait) :")
         if not text or not text.strip():
             return
         self.store.add_intervention(self.site_id, text)
@@ -1275,7 +1276,7 @@ class App(ctk.CTk):
         if not self._need_data():
             return
         if note is None:
-            note = simpledialog.askstring("Enregistrer la visite", "Commentaire (facultatif) :", parent=self) or ""
+            note = ask_string(self, "Enregistrer la visite", "Commentaire (facultatif) :") or ""
         snap = make_snapshot(self.vm, note)
         self.store.add_snapshot(self.site_id, snap)
         self._last_visit = snap
@@ -1288,8 +1289,8 @@ class App(ctk.CTk):
         if not sel or sel[0] not in self._history_items or not self._history_enabled():
             return
         typ, _when, _txt, idx = self._history_items[sel[0]]
-        if not messagebox.askyesno("Supprimer", f"Supprimer cette {'note' if typ == 'Note' else 'visite'} ?",
-                                   icon="warning", default="no", parent=self):
+        if not ask_yes_no(self, "Supprimer", f"Supprimer cette {'note' if typ == 'Note' else 'visite'} ?",
+                          danger=True, yes="Supprimer", no="Annuler"):
             return
         self.remove_history(typ, idx)
 
@@ -1618,10 +1619,10 @@ class App(ctk.CTk):
     def reset_counters(self):
         if not (self.cfg.write_enabled and self.poller):
             return
-        if messagebox.askyesno(
-                "Confirmer la remise à zéro",
+        if ask_yes_no(
+                self, "Confirmer la remise à zéro",
                 "Remettre à zéro les compteurs de fautes de tous les noeuds?\n\n"
                 "Ceci écrit DNET_ResetCmd = 1 dans l'automate. Le journal n'est pas effacé.",
-                icon="warning", default="no", parent=self):
+                danger=True, yes="Remettre à zéro", no="Annuler"):
             self.poller.request_write("DNET_ResetCmd", True)
             self._toast("Commande de reset envoyée…", "info")

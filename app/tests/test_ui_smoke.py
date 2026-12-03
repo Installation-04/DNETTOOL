@@ -74,12 +74,12 @@ def test_copy_summary(app):
 def test_reset_flow_confirm_and_cancel(app, monkeypatch):
     from dnet_diag.ui import app as appmod
     assert str(app.btn_reset.cget("state")) == "normal"          # demo: write_enabled = True
-    monkeypatch.setattr(appmod.messagebox, "askyesno", lambda *a, **k: False)
+    monkeypatch.setattr(appmod, "ask_yes_no", lambda *a, **k: False)
     before = sum(app.vm.snap.counts)
     app.reset_counters()
     _pump(app, 1.5)
     assert sum(app.vm.snap.counts) == before                      # annulé: rien n'est écrit
-    monkeypatch.setattr(appmod.messagebox, "askyesno", lambda *a, **k: True)
+    monkeypatch.setattr(appmod, "ask_yes_no", lambda *a, **k: True)
     app.reset_counters()
     _pump(app, 2.5)
     assert sum(app.vm.snap.counts) == 0
@@ -464,3 +464,34 @@ def test_node_detail_shows_its_history_and_fill_scan_list(real_app):
     entry2 = ctk.CTkEntry(a)
     a._fill_scan_list(entry2)                                  # pas connecté: simple message
     assert entry2.get() == ""
+
+
+# ------------------------------------------------------- boîtes de dialogue en français (pas celles du système)
+def test_french_yes_no_and_string_dialogs(app):
+    from dnet_diag.ui.dialogs import StringDialog, YesNoDialog
+    d = YesNoDialog(app, "Supprimer", "Supprimer ce site ?", yes="Supprimer", no="Annuler", danger=True)
+    _pump(app, 0.3)
+    assert d.btn_yes.cget("text") == "Supprimer" and d.btn_no.cget("text") == "Annuler"
+    d.btn_yes.invoke()
+    assert d.result is True
+    d2 = YesNoDialog(app, "t", "m")                            # défauts en français, « Non » par défaut
+    assert d2.btn_yes.cget("text") == "Oui" and d2.btn_no.cget("text") == "Non"
+    d2._cancel()
+    assert d2.result is False
+    s1 = StringDialog(app, "Nouveau dossier", "Nom du dossier :", "Initial")
+    _pump(app, 0.3)
+    assert s1.btn_ok.cget("text") == "OK" and s1.btn_cancel.cget("text") == "Annuler"
+    s1.entry.delete(0, "end")
+    s1.entry.insert(0, "Papetière")
+    s1.btn_ok.invoke()
+    assert s1.result == "Papetière"
+    s2 = StringDialog(app, "t", "p")
+    s2._cancel()
+    assert s2.result is None
+
+
+def test_no_english_system_dialogs_left_in_the_ui():
+    """Les messagebox/simpledialog de Tk suivent la langue de Windows (Yes/No, Cancel): on utilise les nôtres."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "dnet_diag" / "ui" / "app.py").read_text(encoding="utf-8")
+    assert "messagebox" not in src and "simpledialog" not in src
