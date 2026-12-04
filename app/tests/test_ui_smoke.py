@@ -717,3 +717,45 @@ def test_no_system_dialogs_and_no_customtkinter_left():
         assert "messagebox" not in src and "simpledialog" not in src and "customtkinter" not in src, f.name
     reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8")
     assert "customtkinter" not in reqs
+
+
+# ============================================================ support et exports CSV
+def test_support_info_copied_without_client_name(real_app):
+    a = real_app
+    a.apply_client_settings("ClientSecret SA", "Usine X", "", "", plc_ip="10.9.8.7")
+    a.copy_support_info()
+    txt = a.clipboard_get()
+    assert "DNET Tool" in txt and "10.9.8.7" in txt
+    assert "ClientSecret" not in txt and "Usine X" not in txt
+
+
+def test_help_menu_has_support_entries(real_app):
+    a = real_app
+    labels = [a.menu_help.entrycget(i, "label") for i in range(a.menu_help.index("end") + 1)
+              if a.menu_help.type(i) == "command"]
+    assert "Copier les infos de support" in labels and "Ouvrir le dossier des journaux" in labels
+    assert "Mise à jour" not in a.menu_help.entrycget(a.UPDATE_MENU_INDEX, "label")      # l'index n'a pas bougé
+    assert a.menu_help.entrycget(a.UPDATE_MENU_INDEX, "label").startswith("Rechercher")
+
+
+def test_export_all_csv_from_menu(real_app, monkeypatch, tmp_path):
+    from tkinter import filedialog
+    a = real_app
+    a.connect()
+    _pump(a, 1.0)
+    out = tmp_path / "csv"
+    monkeypatch.setattr(filedialog, "askdirectory", lambda **k: str(out))
+    a.export_all()
+    names = sorted(p.name.split("_", 2)[2] for p in out.glob("*.csv"))
+    assert "journal.csv" in names and "statistiques.csv" in names and "compteurs.csv" in names
+
+
+def test_export_menu_entries_exist(real_app):
+    ex = real_app.menu_export if hasattr(real_app, "menu_export") else None
+    labels = []
+    for i in range(real_app.menu_file.index("end") + 1):
+        if real_app.menu_file.type(i) == "cascade":
+            sub = real_app.nametowidget(real_app.menu_file.entrycget(i, "menu"))
+            labels += [sub.entrycget(j, "label") for j in range(sub.index("end") + 1) if sub.type(j) == "command"]
+    assert "Statistiques par noeud (CSV)…" in labels and "Historique du site (CSV)…" in labels
+    assert "Tout exporter en CSV dans un dossier…" in labels

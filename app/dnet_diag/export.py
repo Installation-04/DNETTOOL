@@ -1,4 +1,4 @@
-"""Exports: CSV (journal, compteurs), résumé texte et rapport PDF."""
+"""Exports: CSV (journal, compteurs, statistiques, session, historique), résumé texte et rapport PDF."""
 from __future__ import annotations
 
 import csv
@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional
 from xml.sax.saxutils import escape
 
-from .analysis import LEVEL_ORDER, diagnose
+from .analysis import LEVEL_ORDER, diagnose, node_stats
 from .decoders import ETAT_LABELS, format_dt, format_duration
 from .models import NODE_COUNT
 from .view import ViewModel
@@ -61,6 +61,67 @@ def session_csv(path, events) -> int:
             w.writerow([e.when.strftime("%Y-%m-%d %H:%M:%S"), e.source, "" if e.node is None else e.node,
                         e.name, e.kind, e.text])
     return len(events)
+
+
+def stats_csv(path, vm: ViewModel) -> int:
+    """Une ligne par noeud ayant des fautes (mêmes chiffres que l'onglet Statistiques)."""
+    rows = node_stats(vm)
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = _writer(f)
+        w.writerow(["Noeud", "Nom", "Compteur de fautes", "Fautes au journal", "Fautes terminées",
+                    "Durée moyenne (s)", "Durée totale (s)", "Dernière apparition"])
+        for r in rows:
+            w.writerow([r.mac, r.nom, "" if r.count is None else r.count, r.events, r.closed,
+                        "" if r.avg is None else int(r.avg.total_seconds()),
+                        "" if r.total is None else int(r.total.total_seconds()),
+                        format_dt(r.last_on).replace("—", "") if r.last_on else ""])
+    return len(rows)
+
+
+def history_csv(path, interventions: list, snapshots: list) -> int:
+    """Notes d'intervention et visites enregistrées d'un site, de la plus ancienne à la plus récente."""
+    rows = [(i.get("when", ""), "Note", i.get("text", ""), "", "") for i in interventions]
+    for s in snapshots:
+        total = sum(int(v) for v in s.get("counts", {}).values())
+        nodes = ", ".join(str(x.get("mac")) for x in s.get("faulted", []))
+        rows.append((s.get("when", ""), "Visite",
+                     s.get("note", "") or ("Réseau OK" if not s.get("faulted") and not s.get("any_fault")
+                                           else "Défaut DeviceNet"),
+                     f"scanner {s.get('scanner', '?')}; {total} faute(s) comptée(s)", nodes))
+    rows.sort(key=lambda r: r[0])
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = _writer(f)
+        w.writerow(["Date", "Type", "Texte", "Détails", "Noeuds en défaut"])
+        for r in rows:
+            w.writerow(r)
+    return len(rows)
+
+
+def export_all_csv(folder, vm: Optional[ViewModel], session_events=None,
+                   interventions: Optional[list] = None, snapshots: Optional[list] = None,
+                   prefix: str = "") -> list:
+    """Écrit tous les CSV disponibles dans folder; retourne la liste des fichiers créés."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    made = []
+
+    def target(name):
+        return folder / f"{prefix}{name}.csv"
+
+    if vm is not None:
+        for name, fn in (("journal", journal_csv), ("compteurs", counters_csv), ("statistiques", stats_csv)):
+            p = target(name)
+            fn(p, vm)
+            made.append(p)
+    if session_events:
+        p = target("session")
+        session_csv(p, session_events)
+        made.append(p)
+    if interventions or snapshots:
+        p = target("historique")
+        history_csv(p, interventions or [], snapshots or [])
+        made.append(p)
+    return made
 
 
 # ------------------------------------------------------------------------- résumé
