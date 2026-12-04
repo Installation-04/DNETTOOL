@@ -216,7 +216,10 @@ def test_menu_entries_follow_the_connection_state(app):
 
 
 def test_keyboard_shortcuts_and_tabs(app):
-    app.event_generate("<Control-Key-2>")
+    # Sous Windows, les événements clavier simulés vont à la fenêtre qui a le focus.
+    app.focus_force()
+    _pump(app, 0.2)
+    app.event_generate("<Control-Key-2>", when="now")
     _pump(app, 0.2)
     assert app.tabs.select() == str(app.tab_frames["Réseau"])
     app.select_tab("Codes")
