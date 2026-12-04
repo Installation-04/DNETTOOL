@@ -131,7 +131,7 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
     h2 = ParagraphStyle("h2", parent=ss["Heading2"], spaceBefore=10, spaceAfter=4)
     doc = SimpleDocTemplate(str(path), pagesize=letter, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm,
-                            title="Rapport de diagnostic DeviceNet", author="DNET Diag")
+                            title="Rapport de diagnostic DeviceNet", author="DNET Tool")
     el = [Paragraph("Rapport de diagnostic DeviceNet", ss["Title"])]
 
     info = [["Client", vm.cfg.client or "-"], ["Site", vm.cfg.site or "-"],

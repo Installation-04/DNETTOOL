@@ -1,6 +1,6 @@
 # Standard DNET — installation chez un client
 
-Version du standard: **1** (`DNET_StdVersion`). L'outil DNET Diag lit cette valeur et avertit si elle est absente ou plus récente que celle qu'il supporte.
+Version du standard: **1** (`DNET_StdVersion`). L'application DNET Tool lit cette valeur et avertit si elle est absente ou plus récente que celle qu'il supporte.
 
 Le standard ajoute à l'automate (CompactLogix / ControlLogix) une routine ST qui suit les fautes d'un scanner DeviceNet 1769-SDN/B (ou 1756-DNB): compteurs par noeud, journal circulaire des 20 dernières fautes avec heure d'apparition et de disparition. L'outil Windows lit ces tags par EtherNet/IP.
 
@@ -52,40 +52,35 @@ Fichiers produits:
 
 `DNET_programme_complet.L5X` crée un programme (nom = `--program`) contenant les tags et la routine, avec l'UDT. Il n'a **pas été validé dans Studio 5000** (le format L5X est strict et non documenté publiquement dans le détail). L'essayer sur une copie du projet: *Logic > Import Program…* (ou clic droit sur le Task). Si l'import échoue, revenir à la voie standard ci-dessus: elle ne dépend que de l'UDT L5X, du CSV et du copier-coller.
 
-## 3. Réglages du client dans l'outil
+## 3. Réglages du site dans l'application
 
-Aucun fichier à créer ni à copier. Dans l'outil, clique sur **Réglages du client…** et remplis:
+Aucun fichier à créer ni à copier. Dans DNET Tool, ouvre **Fichier ▸ Nouveau site…** (ou **Édition ▸ Réglages du site…**, `Alt+Entrée`). La fenêtre a quatre onglets:
 
-- **Client** et **Site / ligne** (affichés dans l'en-tête, les rapports et le résumé).
-- **Connexion**: *Ethernet* (adresse IP; **slot de la CPU** vide pour un CompactLogix, un nombre pour un ControlLogix, ex. `0`) ou *Série (RS-232)* (voir la section 4b).
-- **Scanner**: le même chemin que `--scanner` à l'étape 1 (`Local:1`, `SDN_Remote`…).
-- **Programme**: vide si les tags sont au scope contrôleur; sinon le nom du programme (ex. `MainProgram`), le même que `--program` avec `--tag-scope program`.
-- **Noeuds à afficher** (ex. `3, 16, 20-24`; vide = automatique: statut ≠ 0, fautes comptées ou au journal) et **noms des noeuds** (un par ligne: `16 = VFD convoyeur 2`). Un noeud se renomme aussi depuis son détail.
-- **Autoriser le reset des compteurs**: coché par défaut. Le bouton *Reset compteurs* (seule écriture de l'outil: `DNET_ResetCmd = 1`) demande toujours une confirmation. Décocher pour garder l'outil strictement en lecture seule chez ce client.
-- **Surveillance**: « Empêcher la mise en veille du PC pendant la connexion » (coché par défaut, Windows) pour laisser le portable brancher la nuit. L'onglet *Session* garde ce qui change, par site, même après la fermeture, et le *Diagnostic* signale un noeud qui tombe 3 fois en moins d'une heure.
-- **Noeuds à afficher**: le bouton *Remplir depuis le réseau* (connecté) remplit la liste avec les noeuds que le scanner voit.
-- **Notes du site** et **descriptions des noeuds** (`16 = VFD convoyeur 2 | PowerFlex 525, moteur 5 HP`): texte libre, affiché dans la colonne *Équipement*, le détail du noeud et le rapport PDF.
+- **Général**: **Client**, **Site / ligne** (affichés dans le titre, les rapports et le résumé) et **Notes du site** (local, contacts…, imprimées dans le rapport PDF).
+- **Connexion**: *Ethernet* (adresse IP; **slot de la CPU** vide pour un CompactLogix, un nombre pour un ControlLogix, ex. `0`) ou *Série* (voir la section 4b); **Scanner** (le même chemin que `--scanner` à l'étape 1: `Local:1`, `SDN_Remote`…); **Programme** (vide si les tags sont au scope contrôleur; sinon le nom du programme, ex. `MainProgram`, le même que `--program` avec `--tag-scope program`); intervalle de lecture.
+- **Noeuds**: **Noeuds à afficher** (ex. `3, 16, 20-24`; vide = automatique: statut ≠ 0, fautes comptées ou au journal; le bouton *Remplir depuis le réseau* reprend ce que le scanner voit) et **noms et descriptions** (un noeud par ligne: `16 = VFD convoyeur 2 | PowerFlex 525, moteur 5 HP`). Un noeud se renomme aussi depuis son détail (clic sur le noeud).
+- **Options**: *Autoriser la remise à zéro des compteurs* (coché par défaut; le reset, seule écriture de l'outil, `DNET_ResetCmd = 1`, demande toujours une confirmation; décocher pour garder l'outil strictement en lecture seule chez ce client) et *Empêcher la mise en veille du PC pendant la connexion* (coché par défaut, Windows: pour laisser le portable brancher la nuit; le *Diagnostic* signale alors un noeud qui tombe 3 fois en moins d'une heure et l'onglet *Session* garde ce qui change, par site, même après la fermeture).
 
-**Appliquer** enregistre tout: l'application **mémorise chaque site automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Diag`) et le panneau **☰ Clients** à gauche range les sites dans des **dossiers et sous-dossiers** (créer, renommer, déplacer, supprimer, chercher). À l'ouverture, le dernier site revient tout seul.
+**Appliquer** ou **OK** enregistre tout: l'application **mémorise chaque site automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Tool`). Le panneau **Sites** à gauche (**Affichage ▸ Panneau des sites**, `Ctrl+B`) range les sites dans des **dossiers et sous-dossiers** (nouveau dossier / site, renommer `F2`, déplacer, supprimer, chercher `Ctrl+F`; clic droit pour le menu). À l'ouverture, le dernier site revient tout seul.
 
 L'onglet **Historique** garde des notes d'intervention datées et des **visites** (photo du réseau et des compteurs); l'onglet *Statistiques* montre l'écart depuis la dernière visite.
 
-**Sauvegardes**: une copie de tout est faite automatiquement chaque jour (14 jours gardés, dans `sauvegardes\` à côté des données; bouton *Sauvegardes automatiques (dossier)*). *Sauvegarder tout…* crée un fichier à emporter, *Restaurer…* le relit dans un nouveau dossier « Restauré le … » sans rien écraser.
+**Sauvegardes**: une copie de tout est faite automatiquement chaque jour (14 jours gardés, dans `sauvegardes\` à côté des données; **Fichier ▸ Ouvrir le dossier des sauvegardes automatiques**). **Fichier ▸ Sauvegarder tous les sites…** crée un fichier à emporter, **Restaurer une sauvegarde…** le relit dans un nouveau dossier « Restauré le … » sans rien écraser.
 
-Pour transférer les réglages d'un client sur un autre poste: *Réglages du client… → Exporter…* puis, sur l'autre poste, *Importer…* (fichier `.json`, voir `config/exemple_client.json` et `config/exemple_serie.json`). En ligne de commande, `--config fichier.json` démarre à partir d'un tel fichier (usage avancé).
+Pour transférer les réglages d'un seul site sur un autre poste: **Fichier ▸ Exporter les réglages de ce site…** puis **Importer les réglages d'un site…** (fichier `.json`, voir `config/exemple_client.json` et `config/exemple_serie.json`). En ligne de commande, `--config fichier.json` démarre à partir d'un tel fichier (usage avancé).
 
 ## 4. Branchement du portable à l'automate
 
 ### a) Ethernet (recommandé)
 
-C'est le mode par défaut (`"comm": "ethernet"`). Dépannage rapide **sans toucher au réseau du client**: un câble Ethernet direct entre le portable et le port de la CPU (ou une switch locale), une IP fixe sur le portable dans le même sous-réseau que la CPU (ex. CPU `192.168.1.10` → portable `192.168.1.200`, masque `255.255.255.0`), et l'IP de la CPU dans *Réglages du client…*. Si le pare-feu Windows bloque, autoriser DNET_Diag sur le réseau privé (EtherNet/IP utilise le port TCP 44818).
+C'est le mode par défaut (`"comm": "ethernet"`). Dépannage rapide **sans toucher au réseau du client**: un câble Ethernet direct entre le portable et le port de la CPU (ou une switch locale), une IP fixe sur le portable dans le même sous-réseau que la CPU (ex. CPU `192.168.1.10` → portable `192.168.1.200`, masque `255.255.255.0`), et l'IP de la CPU dans la barre d'outils ou dans **Réglages du site…**. Si le pare-feu Windows bloque, autoriser DNET_Diag sur le réseau privé (EtherNet/IP utilise le port TCP 44818).
 
 ### b) Liaison série DF1 (RS-232, ou USB avec un adaptateur USB-série)
 
 Pour les CPU sans port Ethernet (ex. 1769-L31 / L32C) ou quand le réseau n'est pas accessible. Le port USB de la CPU **ne fonctionne pas** (ce n'est pas un port COM, il passe par le driver USB de RSLinx): utiliser le port série RS-232 de la CPU avec un câble série (1756-CP3 ou 1747-CP3 selon le modèle) et, si le portable n'a pas de port série, un adaptateur USB-série (il apparaît comme `COMx` dans le Gestionnaire de périphériques).
 
 1. Dans Studio 5000: Controller Properties > onglet *Serial Port* (ou *System Protocol*): mode **System / DF1 Point to Point**, baud rate (ex. 19200), data bits 8, parité (None par défaut), stop bits 1, *Error Detection*: **BCC** (ou CRC), *Control Line*: No Handshake, *Embedded Responses*: Autodetect. Ces réglages doivent être **identiques** dans la config de l'outil.
-2. Dans **Réglages du client…**, choisis *Série (RS-232)*, entre le **port** (`COM3`), le **baud rate**, la **parité** et **BCC ou CRC** (comme dans la CPU). Ou en ligne de commande: `DNET_Diag.exe --serial COM3 --baud 19200 --connect`. Dans la barre du haut, le champ devient « Port série » (modifiable). Un intervalle de 2000 ms ou plus est conseillé.
+2. Dans **Réglages du site…** (onglet *Connexion*), choisis *Série*, entre le **port** (`COM3`), le **baud rate**, la **parité** et **BCC ou CRC** (comme dans la CPU). Ou en ligne de commande: `DNET_Tool.exe --serial COM3 --baud 19200 --connect`. Dans la barre d'outils, le champ devient « Port série » (modifiable). Un intervalle de 2000 ms ou plus est conseillé.
 3. Les adresses DF1 (`df1_dst` = 1, `df1_src` = 0 par défaut; la CPU les ignore normalement en point à point) ne se changent que dans un fichier de réglages exporté.
 
 Particularités du mode série:
@@ -96,9 +91,17 @@ Particularités du mode série:
 - Si l'outil affiche « Pas de réponse de la CPU »: vérifier le câble (RS-232 croisé/droit selon le câble), le baud rate, la parité, BCC/CRC, et que ce canal série n'est pas utilisé par un autre logiciel (RSLinx, Studio 5000 connectés en même temps sur le même COM).
 - Les réponses fragmentées de DF1 ne sont pas supportées: les tableaux sont lus par blocs de 32 éléments (réponses sous la limite de 244 octets).
 
-## 5. Lancer l'outil
+## 5. Installer et lancer l'application
 
-Double-clic sur `DNET_Diag.exe`. Choisir le client (ou *Réglages du client…* pour en créer un), *Connecter*. Pour essayer sans automate: `DNET_Diag.exe --demo`.
+**Installation (recommandée)**: lance `DNET_Tool_Setup_v….exe` (release GitHub). L'assistant, en français, propose d'installer pour toi seulement (sans droits administrateur) ou pour tous les utilisateurs. L'application est installée de façon permanente, avec des raccourcis dans le menu Démarrer (dont une version de démonstration sans automate), une entrée dans *Applications et fonctionnalités*, ainsi que le dossier `Standard automate` (fichiers pour Studio 5000) et la documentation. Les programmes ne sont pas signés: SmartScreen peut demander *Informations complémentaires → Exécuter quand même*.
+
+**Sans installation**: décompresse `DNET_Tool_Portable_v….zip` où tu veux (clé USB comprise) et lance `DNET_Tool.exe`.
+
+**Mises à jour**: **Aide ▸ Rechercher les mises à jour…** lit la dernière version publiée sur GitHub, affiche les nouveautés, télécharge l'installateur, vérifie sa somme SHA-256, puis (version installée) ferme l'application, installe et la relance; tes sites, réglages et historiques sont conservés. Une vérification se fait aussi au démarrage, une fois par jour (**Options ▸ Vérifier les mises à jour au démarrage**, **Inclure les préversions**). Il faut un accès à `github.com`; derrière un proxy d'entreprise, le proxy système de Windows est utilisé.
+
+**Désinstallation**: *Applications et fonctionnalités → DNET Tool*. L'assistant demande s'il faut aussi supprimer les sites et historiques (gardés par défaut).
+
+Pour utiliser l'application: choisis le site dans le panneau de gauche (ou **Fichier ▸ Nouveau site…**), puis **Connexion ▸ Connecter** (`F5`). Pour essayer sans automate: `DNET_Tool.exe --demo`.
 
 Si le standard n'est pas installé, l'outil le dit clairement et affiche quand même l'état du scanner (bits de StatusRegister, codes de statut).
 
@@ -124,11 +127,11 @@ Ces points ont déjà causé des erreurs de vérification; la routine de référ
 
 | Symptôme | Cause probable |
 |---|---|
-| « Tags du scanner introuvables » | Le champ *Scanner* des réglages ≠ nom du module dans Studio |
+| « Tags du scanner introuvables » | Le champ *Scanner* des réglages du site ≠ nom du module dans Studio |
 | « Standard DNET non installé » | Tags `DNET_*` absents, ou `program_scope` mal réglé |
 | « Le tag DNET_StdVersion est absent » | Le tag de version n'a pas été créé (il n'est pas toujours importé avec le CSV): créer `DNET_StdVersion` (DINT) = 1 au même scope que les autres tags. Le reste fonctionne sans lui |
 | Pas de réponse en série | Baud/parité/BCC-CRC différents de la CPU, câble, COM utilisé par un autre logiciel (section 4b) |
 | Connexion refusée | IP, `cpu_slot` (null pour CompactLogix, slot pour ControlLogix), switch ou pare-feu entre le poste et l'automate |
 | Heures « 1998-01-01 … (?) » et durée « heure ? » | L'horloge de l'automate n'était pas réglée quand la faute est apparue (date par défaut au démarrage). Régler l'horloge (Controller Properties > Date/Time > *Set Date and Time from Computer*). Les événements déjà inscrits gardent leur heure fausse: elle ne sera corrigée que par une nouvelle faute du même noeud |
 | Toutes les heures à « — » | Horloge de l'automate non réglée, ou routine pas appelée |
-| Bouton *Reset compteurs* grisé | Pas connecté, ou « Autoriser le reset des compteurs » décoché pour ce site dans *Réglages du client…* |
+| Bouton *Remise à zéro* grisé | Pas connecté, ou « Autoriser la remise à zéro des compteurs » décochée pour ce site (menu **Options** ou **Réglages du site…**) |

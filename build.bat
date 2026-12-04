@@ -1,7 +1,7 @@
 @echo off
-REM Construit dist\DNET_Diag.exe (PyInstaller --onefile --windowed).
-REM Prerequis: Python 3.11+ (avec tkinter, inclus dans l'installateur python.org) dans le PATH.
-REM Utiliser un venv neuf: l'exe reste petit parce qu'il n'embarque que les dependances de app\requirements.txt.
+REM Construit l'application Windows: dist\DNET_Tool\ (PyInstaller), dist\DNET_Tool_Setup_vX.exe (installateur
+REM Inno Setup) et dist\DNET_Tool_Portable_vX.zip. Prerequis: Python 3.11+ (avec tkinter) dans le PATH.
+REM Inno Setup 6 est installe automatiquement par choco si disponible; sinon l'installateur est saute.
 setlocal
 cd /d "%~dp0"
 
@@ -23,16 +23,7 @@ if not "%SKIP_TESTS%"=="1" (
   python -m pytest -q || (echo Tests en echec. Corriger ou lancer avec SKIP_TESTS=1 & exit /b 1)
 )
 
-echo === PyInstaller ===
-pyinstaller --noconfirm --clean --onefile --windowed ^
-  --name DNET_Diag ^
-  --paths app ^
-  --add-data "app\codes_fr.json;." ^
-  --collect-data customtkinter ^
-  --exclude-module pytest --exclude-module matplotlib --exclude-module numpy --exclude-module pandas ^
-  app\run_dnet_diag.py || exit /b 1
-
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 || exit /b 1
 echo.
-for %%F in (dist\DNET_Diag.exe) do echo Termine: %%~fF  (%%~zF octets)
-echo Les reglages des clients sont memorises automatiquement par l'application (aucun fichier a copier).
+echo Termine. Voir le dossier dist\
 endlocal

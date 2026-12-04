@@ -177,7 +177,7 @@ def test_app_data_dir_is_per_user(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("APPDATA", str(tmp_path))
     d = app_data_dir()
-    assert d.parent == tmp_path and d.name in ("dnet-diag", "DNET Diag")
+    assert d.parent == tmp_path and d.name in ("dnet-tool", "DNET Tool")
 
 
 def test_auto_backup_once_a_day_and_rotation(tmp_path):
