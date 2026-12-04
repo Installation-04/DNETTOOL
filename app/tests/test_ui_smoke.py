@@ -1,11 +1,14 @@
-"""Test de fumée de l'UI en mode démo. Nécessite un affichage (xvfb-run -a pytest)."""
-import os
+"""Interface principale (tkinter/ttk, style Windows classique). Nécessite un affichage: xvfb-run -a pytest."""
 import time
 import tkinter
 
 import pytest
 
-from dnet_diag.demo import demo_config
+from dnet_diag import APP_NAME, __version__
+from dnet_diag.config import Config
+from dnet_diag.demo import DemoSource, demo_config
+from dnet_diag.prefs import Preferences
+from dnet_diag.profiles import ProfileStore
 
 
 def _pump(app, seconds):
@@ -15,12 +18,41 @@ def _pump(app, seconds):
         time.sleep(0.02)
 
 
-@pytest.fixture
-def app(book):
+def _wait(app, cond, timeout=6.0):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        app.update()
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def _need_display():
     try:
         tkinter.Tk().destroy()
     except tkinter.TclError:
         pytest.skip("pas d'affichage (lancer avec xvfb-run)")
+
+
+def menu_labels(menu):
+    out = []
+    for i in range(menu.index("end") + 1):
+        if menu.type(i) != "separator":
+            out.append(menu.entrycget(i, "label"))
+    return out
+
+
+def menu_index(menu, label):
+    for i in range(menu.index("end") + 1):
+        if menu.type(i) != "separator" and menu.entrycget(i, "label") == label:
+            return i
+    raise KeyError(label)
+
+
+@pytest.fixture
+def app(book):
+    _need_display()
     from dnet_diag.ui.app import App
     a = App(demo_config(), book, demo=True, autoconnect=True)
     _pump(a, 1.5)
@@ -28,6 +60,28 @@ def app(book):
     a._on_close()
 
 
+@pytest.fixture
+def real_app(book, tmp_path):
+    """Application « réelle » (sites mémorisés, préférences sur disque) alimentée par la source de démonstration."""
+    _need_display()
+    from dnet_diag.ui.app import App
+    store = ProfileStore(tmp_path / "donnees")
+    prefs = Preferences(tmp_path / "prefs")
+    checks = []
+
+    def fake_check(include_prereleases=True):
+        from dnet_diag.updater import UpdateResult
+        checks.append(include_prereleases)
+        return UpdateResult("a_jour", __version__)
+    a = App(Config(), book, demo=False, store=store, source_factory=lambda cfg: DemoSource(demo_config()),
+            prefs=prefs, update_checker=fake_check)
+    _pump(a, 0.3)
+    a.store_ref, a.prefs_ref, a.checks = store, prefs, checks
+    yield a
+    a._on_close()
+
+
+# ============================================================ affichage de base (démo)
 def test_demo_renders(app):
     assert app.lbl_banner.cget("text") == "DÉFAUT DEVICENET"
     rows = [app.tree_nodes.item(i, "values") for i in app.tree_nodes.get_children()]
@@ -35,7 +89,8 @@ def test_demo_renders(app):
     assert "EN DÉFAUT" in r16[0] and str(r16[4]) == "78" and r16[2] == "VFD convoyeur 2"
     assert len(app.tree_journal.get_children()) == 4
     assert len(app.tree_scanner.get_children()) >= 12
-    assert "ms" in app.lbl_conn.cget("text")
+    assert "ms" in app.lbl_conn.cget("text") and "Heure automate" in app.lbl_plc.cget("text")
+    assert APP_NAME in app.title() and "MODE DÉMO" in app.title()
 
 
 def test_node_click_opens_detail(app):
@@ -43,7 +98,7 @@ def test_node_click_opens_detail(app):
     app._show_node("n16")
     _pump(app, 0.3)
     assert app.detail_win.winfo_exists()
-    txt = app.detail_txt.get("1.0", "end")
+    txt = app.detail_txt.get()
     assert "Esclave absent" in txt and "Action recommandée" in txt and "alimentation" in txt
 
 
@@ -59,11 +114,16 @@ def test_codes_search(app):
     assert len(app.tree_codes.get_children()) == 1
 
 
-def test_theme_toggle(app):
-    app.theme_switch.deselect()
-    app.toggle_theme()
-    _pump(app, 0.3)
-    assert app.mode == "light"
+def test_theme_toggle_is_remembered(real_app):
+    a = real_app
+    assert a.mode == "clair" and not a.var_dark.get()
+    a.var_dark.set(True)
+    a.toggle_theme()
+    _pump(a, 0.3)
+    assert a.mode == "sombre" and Preferences(a.prefs_ref.dir).get("theme") == "sombre"
+    a.var_dark.set(False)
+    a.toggle_theme()
+    assert a.mode == "clair"
 
 
 def test_copy_summary(app):
@@ -73,7 +133,7 @@ def test_copy_summary(app):
 
 def test_reset_flow_confirm_and_cancel(app, monkeypatch):
     from dnet_diag.ui import app as appmod
-    assert str(app.btn_reset.cget("state")) == "normal"          # demo: write_enabled = True
+    assert str(app.btn_reset.cget("state")) == "normal"          # démo: autorisé
     monkeypatch.setattr(appmod, "ask_yes_no", lambda *a, **k: False)
     before = sum(app.vm.snap.counts)
     app.reset_counters()
@@ -85,33 +145,30 @@ def test_reset_flow_confirm_and_cancel(app, monkeypatch):
     assert sum(app.vm.snap.counts) == 0
 
 
-def test_reset_disabled_without_write_enabled(book):
-    try:
-        tkinter.Tk().destroy()
-    except tkinter.TclError:
-        pytest.skip("pas d'affichage")
+def test_reset_disabled_when_turned_off_for_the_site(book):
+    _need_display()
     from dnet_diag.ui.app import App
     cfg = demo_config()
     cfg.write_enabled = False
     a = App(cfg, book, demo=True, autoconnect=True)
     _pump(a, 1.5)
     assert str(a.btn_reset.cget("state")) == "disabled"
+    assert str(a.menu_conn.entrycget(menu_index(a.menu_conn, "Remettre les compteurs à zéro…"), "state")) == "disabled"
     a._on_close()
 
 
-# -------------------------------------------------------------- nouveaux onglets et réglages
 def test_new_tabs_render(app):
-    for name in ("Réseau", "Session", "Statistiques", "Diagnostic"):
-        app.tabs.set(name)
+    for name in ("Réseau", "Session", "Statistiques", "Historique", "Diagnostic"):
+        app.select_tab(name)
         _pump(app, 0.3)
     assert len(app._map_rects) == 64
-    assert "Esclave absent" in app.txt_diag.get("1.0", "end")
+    assert "Esclave absent" in app.txt_diag.get()
     assert any(app.tree_stats.item(i, "values")[0] == "16" for i in app.tree_stats.get_children())
     assert len(app.tree_session.get_children()) >= 1                 # « Session démarrée »
 
 
 def test_map_click_opens_detail(app):
-    app.tabs.set("Réseau")
+    app.select_tab("Réseau")
     _pump(app, 0.4)
     x0, y0, x1, y1, mac = next(r for r in app._map_rects if r[4] == 16)
 
@@ -124,81 +181,141 @@ def test_map_click_opens_detail(app):
 
 def test_only_faults_filter(app):
     n_all = len(app.tree_nodes.get_children())
-    app.only_faults.select()
+    app.var_only_faults.set(True)
     app._render_nodes(app.vm)
     assert 0 < len(app.tree_nodes.get_children()) < n_all
 
 
-def test_client_dialog_applies_names_and_scan_list(app):
-    app.apply_client_settings("ACME inc.", "Ligne 3", "16 = Convoyeur principal\n3 = Station A", "3, 16")
-    _pump(app, 0.3)
-    assert "ACME inc." in app.title() and "Ligne 3" in app.title()
-    rows = {str(app.tree_nodes.item(i, "values")[1]): app.tree_nodes.item(i, "values")[2]
-            for i in app.tree_nodes.get_children()}
-    assert rows == {"3": "Station A", "16": "Convoyeur principal"}
-    assert "ACME inc." in app.lbl_banner_sub.cget("text")
-    with pytest.raises(ValueError):
-        app.apply_client_settings("", "", "pas valide", "")
+# ===================================================================== barre de menus
+def test_menu_bar_is_a_classic_windows_menu(app):
+    top = menu_labels(app.menubar)
+    assert top == ["Fichier", "Édition", "Affichage", "Connexion", "Options", "Aide"]
+    f = menu_labels(app.menu_file)
+    assert "Quitter" in f and "Rapport PDF…" in f and "Sauvegarder tous les sites…" in f and "Nouveau site…" in f
+    assert "Réglages du site…" in menu_labels(app.menu_edit) and "Copier le résumé" in menu_labels(app.menu_edit)
+    assert menu_labels(app.menu_tabs) == ["Noeuds", "Réseau", "Journal", "Session", "Statistiques", "Historique",
+                                          "Diagnostic", "Scanner", "Codes"]
+    o = menu_labels(app.menu_options)
+    assert "Alerte sonore à chaque nouvelle faute" in o and "Vérifier les mises à jour au démarrage" in o
+    h = menu_labels(app.menu_help)
+    assert f"À propos de {APP_NAME}…" in h and "Rechercher les mises à jour…" in h
+    assert app.menu_file.entrycget(menu_index(app.menu_file, "Quitter"), "accelerator") == "Alt+F4"
+    assert app.menu_conn.entrycget(0, "accelerator") == "F5"
 
 
-def test_client_dialog_opens(app):
-    app.open_client_dialog()
-    _pump(app, 0.5)
-    assert app.client_win.winfo_exists()
-    app.client_win.destroy()
-
-
-def test_rename_node_from_detail_window(app, tmp_path):
-    app._show_node("n16")
+def test_menu_entries_follow_the_connection_state(app):
+    assert menu_labels(app.menu_conn)[0] == "Déconnecter"            # démo connectée
+    app.menu_conn.invoke(0)
     _pump(app, 0.4)
-    assert app.detail_name.get() == "VFD convoyeur 2"
-    app.detail_name.delete(0, "end")
-    app.detail_name.insert(0, "Nouveau nom")
-    app._save_node_name()
-    _pump(app, 0.4)
-    assert app.cfg.noeuds["16"] == "Nouveau nom"
-    vals = [app.tree_nodes.item(i, "values") for i in app.tree_nodes.get_children()]
-    assert any(v[2] == "Nouveau nom" for v in vals)
+    assert app.poller is None and menu_labels(app.menu_conn)[0] == "Connecter"
+    assert str(app.menu_file.entrycget(menu_index(app.menu_file, "Rapport PDF…"), "state")) == "disabled"
+    assert str(app.btn_pdf.cget("state")) == "disabled"
+    app.menu_conn.invoke(0)
+    _pump(app, 1.5)
+    assert app.poller is not None and str(app.btn_pdf.cget("state")) == "normal"
 
 
-def test_session_records_new_fault_and_alert(app, monkeypatch):
-    beeps = []
-    monkeypatch.setattr(app, "_alert", lambda: beeps.append(1))
-    app.sound_switch.select()
-    src = app.poller.source
-    src.read_orig = src.read
-
-    def faulty():
-        s = src.read_orig()
-        s.device_status[5] = 72
-        return s
-    src.read = faulty
-    _pump(app, 2.8)
-    texts = [app.tree_session.item(i, "values")[4] for i in app.tree_session.get_children()]
-    assert any("Passe en défaut: code 72" in t for t in texts)
-    assert beeps                                                      # alerte déclenchée
+def test_keyboard_shortcuts_and_tabs(app):
+    # Sous Windows, les événements clavier simulés vont à la fenêtre qui a le focus.
+    app.focus_force()
+    _pump(app, 0.2)
+    app.event_generate("<Control-Key-2>", when="now")
+    _pump(app, 0.2)
+    assert app.tabs.select() == str(app.tab_frames["Réseau"])
+    app.select_tab("Codes")
+    assert app.tabs.tab(app.tabs.select(), "text") == "Codes"
+    app.menu_tabs.invoke(menu_index(app.menu_tabs, "Journal"))
+    assert app.tabs.tab(app.tabs.select(), "text") == "Journal"
 
 
-# ------------------- dossiers, sites et historique mémorisés automatiquement (mode réel, sans connexion)
-@pytest.fixture
-def real_app(book, tmp_path):
-    try:
-        tkinter.Tk().destroy()
-    except tkinter.TclError:
-        pytest.skip("pas d'affichage")
-    from dnet_diag.config import Config
-    from dnet_diag.demo import DemoSource
-    from dnet_diag.profiles import ProfileStore
-    from dnet_diag.ui.app import App
-    store = ProfileStore(tmp_path / "donnees")
-    a = App(Config(), book, demo=False, autoconnect=False, store=store,
-            source_factory=lambda cfg: DemoSource(demo_config()))
+def test_options_menu_persists_preferences(real_app):
+    a = real_app
+    a.menu_options.invoke(menu_index(a.menu_options, "Alerte sonore à chaque nouvelle faute"))
+    a.menu_options.invoke(menu_index(a.menu_options, "Vérifier les mises à jour au démarrage"))
+    a.menu_options.invoke(menu_index(a.menu_options, "Inclure les préversions"))
+    p = Preferences(a.prefs_ref.dir)
+    assert p.get("sound") is True and p.get("check_updates") is False and p.get("include_prereleases") is False
+
+
+def test_options_menu_per_site_settings(real_app):
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.menu_options.invoke(menu_index(a.menu_options, "Empêcher la mise en veille du PC pendant la connexion"))
+    a.menu_options.invoke(menu_index(a.menu_options, "Autoriser la remise à zéro des compteurs (ce site)"))
+    c = a.store_ref.site_config(a.site_id)
+    assert c.keep_awake is False and c.write_enabled is False
+
+
+def test_sidebar_can_be_hidden_and_is_remembered(real_app):
+    a = real_app
     _pump(a, 0.3)
-    a.store_ref = store
-    yield a
-    a._on_close()
+    shown = lambda: str(a.sidebar) in [str(p) for p in a.paned.panes()]
+    assert shown()
+    a.var_sidebar.set(False)
+    a.toggle_sidebar()
+    assert not shown() and Preferences(a.prefs_ref.dir).get("sidebar") is False
+    a.focus_search()                                           # le raccourci Ctrl+F rouvre le panneau
+    assert shown()
 
 
+# ============================================ réglages du site (feuille de propriétés)
+def test_settings_dialog_tabs_and_apply(real_app):
+    a, store = real_app, real_app.store_ref
+    a.open_client_dialog()
+    _pump(a, 0.4)
+    d = a.client_win
+    assert [d.nb.tab(i, "text") for i in range(d.nb.index("end"))] == ["Général", "Connexion", "Noeuds", "Options"]
+    d.e_client.insert(0, "ACME inc.")
+    d.e_site.insert(0, "Ligne 3")
+    d.t_notes.set("Local à droite de l'entrée")
+    d.e_ip.insert(0, "192.168.1.11")
+    d.e_scan.insert(0, "3, 16")
+    d.t_names.set("16 = Convoyeur | PowerFlex 525\n3 = Station A")
+    assert d.apply() is True
+    c = store.site_config(a.site_id)
+    assert c.client == "ACME inc." and c.plc_ip == "192.168.1.11" and c.noeuds_desc["16"] == "PowerFlex 525"
+    assert c.notes.startswith("Local") and c.noeuds_scan_list == [3, 16]
+    assert "ACME inc." in a.title() and a.ip_var.get() == "192.168.1.11"
+    d.ok()
+    _pump(a, 0.2)
+    assert not d.winfo_exists()
+
+
+def test_settings_dialog_rejects_bad_input_and_keeps_open(real_app):
+    a = real_app
+    a.open_client_dialog()
+    _pump(a, 0.3)
+    d = a.client_win
+    d.e_slot.insert(0, "x")
+    assert d.apply() is False and "Slot" in d.msg.cget("text")
+    d.ok()
+    assert d.winfo_exists()                                      # reste ouvert tant que la saisie est invalide
+    d.e_slot.delete(0, "end")
+    d.t_names.set("ligne sans numéro")
+    assert d.apply() is False
+    d.destroy()
+
+
+def test_settings_dialog_comm_toggle_serial_fields(real_app):
+    a = real_app
+    a.open_client_dialog(tab=1)
+    _pump(a, 0.3)
+    d = a.client_win
+    assert d.nb.index(d.nb.select()) == 1
+    assert str(d.e_port.cget("state")) == "disabled" and str(d.e_ip.cget("state")) == "normal"
+    d.var_comm.set("serial")
+    assert str(d.e_port.cget("state")) == "normal" and str(d.e_ip.cget("state")) == "disabled"
+    d.e_port.insert(0, "COM3")
+    d.cb_baud.set("9600")
+    d.cb_par.set("E")
+    d.cb_crc.set("CRC")
+    assert d.apply() is True
+    assert a.cfg.is_serial and a.ip_var.get() == "COM3" and "9600" in a.lbl_target.cget("text")
+    assert a.store_ref.site_config(a.site_id).df1_crc is True
+    d.destroy()
+
+
+# ========================= sites, dossiers et historique mémorisés automatiquement (mode réel)
 def test_first_site_is_created_and_remembered_without_any_json_file(real_app):
     a, store = real_app, real_app.store_ref
     a.apply_client_settings("ACME inc.", "Ligne 3", "16 = Convoyeur | PowerFlex 525, 5 HP\n3 = Station A", "3, 16",
@@ -210,17 +327,17 @@ def test_first_site_is_created_and_remembered_without_any_json_file(real_app):
     assert c.plc_ip == "192.168.1.11" and c.noeuds["16"] == "Convoyeur" and c.noeuds_desc["16"] == "PowerFlex 525, 5 HP"
     assert c.notes.startswith("Local") and c.poll_ms == 1500
     assert a.ip_var.get() == "192.168.1.11" and "ACME inc. — Ligne 3" in a.lbl_site.cget("text")
-    assert store.last_config().client == "ACME inc."                    # relance: le dernier site revient seul
+    assert store.last_config().client == "ACME inc."
 
 
-def test_folders_subfolders_and_sites_in_the_sidebar_tree(real_app):
+def test_folders_subfolders_and_sites_in_the_tree(real_app):
     a, store = real_app, real_app.store_ref
     papetiere = a.create_folder("Papetière")
     a.current_folder = papetiere
     sub = a.create_folder("Ligne 1")
     assert store.breadcrumb(sub) == "Papetière / Ligne 1"
     a.current_folder = sub
-    a.new_site()                                  # crée un site dans le sous-dossier, client = nom du dossier
+    a.new_site()
     _pump(a, 0.5)
     assert a.client_win.winfo_exists()
     a.client_win.destroy()
@@ -229,14 +346,13 @@ def test_folders_subfolders_and_sites_in_the_sidebar_tree(real_app):
     tree = a.tree_sites
     assert tree.exists(papetiere) and tree.exists(sub) and tree.exists(a.site_id)
     assert tree.parent(a.site_id) == sub and tree.parent(sub) == papetiere
-    assert "Papetière ABC — Ligne 1" in a.lbl_site.cget("text")
     a.current_folder = papetiere
-    assert a.create_folder("ligne 1") is None                            # doublon (même parent, casse ignorée): refusé
+    assert a.create_folder("ligne 1") is None                            # doublon refusé
     assert len(store.children(papetiere)) == 1
 
 
 def test_select_site_in_tree_switches_to_it(real_app):
-    a, store = real_app, real_app.store_ref
+    a = real_app
     a.apply_client_settings("Client A", "", "1 = Un", "", plc_ip="10.0.0.1")
     first = a.site_id
     a.current_folder = None
@@ -256,14 +372,14 @@ def test_move_and_delete_from_the_ui(real_app):
     f = a.create_folder("Dossier")
     a.move_item(s, f)
     assert store.get_item(s)["parent"] == f and a.tree_sites.parent(s) == f
-    a.move_item(f, f)                                                  # refusé (dans lui-même), pas de plantage
+    a.move_item(f, f)                                                  # refusé, pas de plantage
     assert store.get_item(f)["parent"] is None
-    a.remove_item(f)                                                   # supprime le dossier et son site (le courant)
+    a.remove_item(f)
     assert store.children(None) == [] and a.site_id is None and a.cfg.client == ""
 
 
 def test_tree_search_filters_by_name_ip_and_notes(real_app):
-    a, store = real_app, real_app.store_ref
+    a = real_app
     a.apply_client_settings("Alpha", "", "", "", notes="clé chez le gardien", plc_ip="10.7.7.7")
     a.current_folder = None
     a.new_site()
@@ -281,12 +397,12 @@ def test_node_description_from_detail_window_and_grid_column(real_app):
     a = real_app
     a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
     a.connect()
-    _pump(a, 2.0)                                                      # source de démonstration injectée
+    _pump(a, 2.0)
     a.detail_mac = 16
     a._open_detail()
     _pump(a, 0.4)
     a.detail_name.insert(0, "Convoyeur 2")
-    a.detail_desc.insert("1.0", "PowerFlex 525\nmoteur 5 HP")
+    a.detail_desc.set("PowerFlex 525\nmoteur 5 HP")
     a._save_node_name()
     _pump(a, 0.5)
     c = a.store_ref.site_config(a.site_id)
@@ -306,31 +422,21 @@ def test_history_notes_and_visits_with_delta(real_app):
     assert len(store.interventions(a.site_id)) == 1 and len(store.snapshots(a.site_id)) == 1
     rows = [a.tree_history.item(i, "values") for i in a.tree_history.get_children()]
     assert {r[1] for r in rows} == {"Note", "Visite"}
-    # une faute de plus sur le noeud 16 depuis la visite -> écart « +1 » dans Statistiques
     src = a.poller.source
     src._counts[16] += 1
     _pump(a, 2.5)
     st = {a.tree_stats.item(i, "values")[0]: a.tree_stats.item(i, "values")[3] for i in a.tree_stats.get_children()}
     assert st["16"] == "+1"
-    # sélection d'une entrée -> détail; suppression
     a.tree_history.selection_set(a.tree_history.get_children()[0])
     _pump(a, 0.2)
-    assert a.txt_history.get("1.0", "end").strip()
+    assert a.txt_history.get().strip()
     a.remove_history("Note", 0)
     assert store.interventions(a.site_id) == []
 
 
-def test_history_disabled_without_saved_site(book):
-    try:
-        tkinter.Tk().destroy()
-    except tkinter.TclError:
-        pytest.skip("pas d'affichage")
-    from dnet_diag.ui.app import App
-    a = App(demo_config(), book, demo=True, autoconnect=True)
-    _pump(a, 1.0)
-    assert a.tree_sites is None and not a._history_enabled()
-    a.add_note("x")                                                    # pas de plantage: simple message
-    a._on_close()
+def test_history_disabled_without_saved_site(app):
+    assert app.tree_sites is None and not app._history_enabled()
+    app.add_note("x")                                                   # pas de plantage: simple message
 
 
 def test_invalid_connection_settings_are_rejected(real_app):
@@ -343,44 +449,19 @@ def test_invalid_connection_settings_are_rejected(real_app):
         a.apply_client_settings("X", "", "ligne sans numéro", "")
 
 
-def test_serial_settings_switch_the_target_field(real_app):
-    a = real_app
-    a.apply_client_settings("Banc série", "", "", "", comm="serial", serial_port="COM3", baud="9600", parity="E",
-                            df1_crc=True)
-    assert a.cfg.is_serial and a.ip_var.get() == "COM3" and "9600" in a.lbl_target.cget("text")
-    assert a.store_ref.site_config(a.site_id).df1_crc is True
-
-
-def test_sidebar_can_be_hidden(real_app):
-    a = real_app
-    _pump(a, 0.3)
-    assert a.sidebar.winfo_ismapped()
-    a.toggle_sidebar()
-    _pump(a, 0.3)
-    assert not a.sidebar.winfo_ismapped()
-    a.toggle_sidebar()
-    _pump(a, 0.3)
-    assert a.sidebar.winfo_ismapped()
-
-
-def test_reset_button_is_available_by_default_on_a_new_site(real_app):
+def test_reset_button_available_by_default_and_can_be_turned_off(real_app):
     a = real_app
     a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
     a.connect()
     _pump(a, 2.0)
     assert a.cfg.write_enabled is True and str(a.btn_reset.cget("state")) == "normal"
-    a.apply_client_settings("ACME", "", "", "", write_enabled=False)    # on peut le désactiver pour un site
+    a.apply_client_settings("ACME", "", "", "", write_enabled=False)
     _pump(a, 0.5)
-    assert str(a.btn_reset.cget("state")) == "disabled"
+    assert str(a.btn_reset.cget("state")) == "disabled" and a.var_write.get() is False
 
 
 def test_automatic_backup_is_made_at_startup(book, tmp_path):
-    try:
-        tkinter.Tk().destroy()
-    except tkinter.TclError:
-        pytest.skip("pas d'affichage")
-    from dnet_diag.config import Config
-    from dnet_diag.profiles import ProfileStore
+    _need_display()
     from dnet_diag.ui.app import App
     store = ProfileStore(tmp_path / "d")
     store.create_site(Config(client="ACME"))
@@ -390,7 +471,7 @@ def test_automatic_backup_is_made_at_startup(book, tmp_path):
     a._on_close()
 
 
-# ------------------------------------------------ surveillance longue: session persistante, veille, historique noeud
+# ------------------------------------------------ surveillance longue: session persistante, veille
 def test_session_events_survive_a_restart_and_flapping_is_flagged(real_app, book):
     from dnet_diag.ui.app import App
     a, store = real_app, real_app.store_ref
@@ -407,23 +488,21 @@ def test_session_events_survive_a_restart_and_flapping_is_flagged(real_app, book
             s.device_status[5] = 72
         return s
     src.read = flap
-    for _ in range(3):                                       # le noeud 5 tombe et revient 3 fois
+    for _ in range(3):
         state["down"] = True
         _pump(a, 2.2)
         state["down"] = False
         _pump(a, 2.2)
     texts = [a.tree_session.item(i, "values")[4] for i in a.tree_session.get_children()]
     assert sum("Passe en défaut" in t for t in texts) == 3
-    assert "3 chutes" in a.txt_diag.get("1.0", "end")        # piste « intermittent »
-    saved = store.load_session(a.site_id)
-    assert sum(e["kind"] == "apparition" for e in saved) == 3
-    site, cfg = a.site_id, a.cfg
+    assert "3 chutes" in a.txt_diag.get()
+    assert sum(e["kind"] == "apparition" for e in store.load_session(a.site_id)) == 3
+    site = a.site_id
     a._on_close()
-    from dnet_diag.demo import DemoSource
     b = App(store.site_config(site), book, demo=False, store=store, source_factory=lambda c: DemoSource(c))
     _pump(b, 0.4)
     prev = [b.tree_session.item(i, "values")[4] for i in b.tree_session.get_children()]
-    assert sum("Passe en défaut" in t for t in prev) == 3     # relu depuis le disque au démarrage
+    assert sum("Passe en défaut" in t for t in prev) == 3
     b._clear_session()
     assert store.load_session(site) == [] and b.tree_session.get_children() == ()
     b._on_close()
@@ -443,38 +522,177 @@ def test_keep_awake_follows_the_connection(real_app, monkeypatch):
     a.apply_client_settings("ACME", "", "", "", keep_awake=False)
     a.connect()
     _pump(a, 1.0)
-    assert True not in calls                                   # désactivé pour ce site
+    assert True not in calls
     a.disconnect()
 
 
 def test_node_detail_shows_its_history_and_fill_scan_list(real_app):
-    import customtkinter as ctk
+    from tkinter import ttk
     a = real_app
     a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
     a.connect()
     _pump(a, 2.0)
     a._show_node("n16")
     _pump(a, 0.5)
-    txt = a.detail_txt.get("1.0", "end")
+    txt = a.detail_txt.get()
     assert "Historique de ce noeud" in txt and "Journal:" in txt and "toujours actif" in txt
-    entry = ctk.CTkEntry(a)
+    entry = ttk.Entry(a)
     a._fill_scan_list(entry)
     assert entry.get() == "3, 5, 9, 12, 16"
     a.disconnect()
-    entry2 = ctk.CTkEntry(a)
-    a._fill_scan_list(entry2)                                  # pas connecté: simple message
+    entry2 = ttk.Entry(a)
+    a._fill_scan_list(entry2)
     assert entry2.get() == ""
 
 
-# ------------------------------------------------------- boîtes de dialogue en français (pas celles du système)
+# ============================================ mises à jour et « À propos »
+def fake_release(tag="v0.2.0-beta.1", body="- Nouvelle interface\n- Installateur Windows"):
+    from dnet_diag.updater import Asset, ReleaseInfo
+    return ReleaseInfo(tag, tag.lstrip("v"), f"DNET Tool {tag}", body, f"https://github.com/x/{tag}", True,
+                       "2026-12-10T10:00:00Z",
+                       [Asset(f"DNET_Tool_Setup_{tag}.exe", "https://x/setup", 25_000_000),
+                        Asset("SHA256SUMS.txt", "https://x/sums", 300)])
+
+
+def test_about_dialog_shows_version_and_system_info(app):
+    app.show_about()
+    _pump(app, 0.4)
+    from dnet_diag.ui.updates import AboutDialog
+    d = [w for w in app.winfo_children() if isinstance(w, AboutDialog)][0]
+    text = d.info.get()
+    assert __version__ in text and APP_NAME in text and "Python" in text and "Données" in text
+    d.copy_info()
+    assert __version__ in app.clipboard_get()
+    d.destroy()
+
+
+def test_update_dialog_up_to_date(real_app):
+    from dnet_diag.ui.updates import UpdateDialog
+    a = real_app
+    d = UpdateDialog(a)
+    assert _wait(a, lambda: "dernière version" in d.lbl_status.cget("text"))
+    assert a.checks == [True]                                       # préversions incluses par défaut
+    assert a.prefs_ref.get("last_update_check") != ""               # la vérification est notée (1 fois par jour)
+    d.destroy()
+
+
+def test_update_dialog_error_offers_retry(real_app):
+    from dnet_diag.ui.updates import UpdateDialog
+    from dnet_diag.updater import UpdateResult
+    a = real_app
+    a.update_checker = lambda include_prereleases=True: UpdateResult("erreur", __version__, error="Impossible de joindre GitHub")
+    d = UpdateDialog(a)
+    assert _wait(a, lambda: "Impossible de vérifier" in d.lbl_status.cget("text"))
+    assert "Impossible de joindre GitHub" in d.lbl_status.cget("text") and d.btn_retry.winfo_ismapped()
+    assert a.prefs_ref.get("last_update_check") == ""               # une erreur n'est pas comptée comme vérification
+    d.destroy()
+
+
+def test_update_dialog_new_version_download_verify_install(real_app, monkeypatch, tmp_path):
+    from dnet_diag import updater
+    from dnet_diag.ui import updates as updmod
+    from dnet_diag.updater import UpdateResult
+    a = real_app
+    rel = fake_release()
+    a.update_checker = lambda include_prereleases=True: UpdateResult("nouvelle_version", __version__, rel)
+    monkeypatch.setattr(updater, "downloads_dir", lambda: tmp_path)
+    progress_seen = []
+
+    def fake_download(url, dest, progress=None, cancel=None, timeout=30):
+        dest.write_bytes(b"installateur")
+        progress(6, 12)
+        progress(12, 12)
+        progress_seen.append(url)
+        return dest
+    monkeypatch.setattr(updater, "download_file", fake_download)
+    monkeypatch.setattr(updater, "fetch_text", lambda url, timeout=12: "somme")
+    monkeypatch.setattr(updater, "verify_download", lambda path, name, sums: True)
+    launched = []
+    monkeypatch.setattr(updater, "run_installer", lambda path, silent=True: launched.append((path.name, silent)))
+    monkeypatch.setattr(updater, "is_installed_copy", lambda: True)
+    monkeypatch.setattr(updmod, "ask_yes_no", lambda *a_, **k: True)
+    closed = []
+    monkeypatch.setattr(a, "_on_close", lambda: closed.append(True))
+
+    d = updmod.UpdateDialog(a)
+    assert _wait(a, lambda: "nouvelle version est disponible" in d.lbl_status.cget("text"))
+    assert rel.tag in d.lbl_status.cget("text") and "23.8 Mo" in d.lbl_status.cget("text")
+    assert "Nouvelle interface" in d.notes.get() and d.btn_download.winfo_ismapped()
+    assert "Mise à jour disponible" in a.menu_help.entrycget(a.UPDATE_MENU_INDEX, "label")
+    d.btn_download.invoke()
+    assert _wait(a, lambda: "vérifié" in d.lbl_status.cget("text"))
+    assert progress_seen == ["https://x/setup"] and (tmp_path / "DNET_Tool_Setup_v0.2.0-beta.1.exe").is_file()
+    assert d.btn_install.winfo_ismapped() and d.btn_folder.winfo_ismapped()
+    d.btn_install.invoke()
+    assert launched == [("DNET_Tool_Setup_v0.2.0-beta.1.exe", True)]      # installation silencieuse (copie installée)
+    assert closed == [True]
+
+
+def test_update_dialog_checksum_failure_blocks_install(real_app, monkeypatch, tmp_path):
+    from dnet_diag import updater
+    from dnet_diag.ui import updates as updmod
+    from dnet_diag.updater import UpdateResult, UpdateError
+    a = real_app
+    rel = fake_release()
+    a.update_checker = lambda include_prereleases=True: UpdateResult("nouvelle_version", __version__, rel)
+    dl = tmp_path / "telechargements"
+    dl.mkdir()
+    monkeypatch.setattr(updater, "downloads_dir", lambda: dl)
+    monkeypatch.setattr(updater, "download_file", lambda url, dest, progress=None, cancel=None, timeout=30: dest.write_bytes(b"x") or dest)
+    monkeypatch.setattr(updater, "fetch_text", lambda url, timeout=12: "somme")
+    monkeypatch.setattr(updater, "verify_download", lambda path, name, sums: False)
+    d = updmod.UpdateDialog(a)
+    assert _wait(a, lambda: d.btn_download.winfo_ismapped())
+    d.btn_download.invoke()
+    assert _wait(a, lambda: "Échec" in d.lbl_status.cget("text"))
+    assert "SHA-256" in d.lbl_status.cget("text") and not d.btn_install.winfo_ismapped()
+    assert list(dl.iterdir()) == []                           # le fichier suspect est supprimé
+    d.destroy()
+
+
+def test_startup_update_check_marks_the_menu_without_popup(real_app):
+    from dnet_diag.updater import UpdateResult
+    a = real_app
+    a.update_checker = lambda include_prereleases=True: UpdateResult("nouvelle_version", __version__, fake_release())
+    a._startup_update_check()
+    assert _wait(a, lambda: a.update_result is not None)
+    assert "Mise à jour disponible : v0.2.0-beta.1" in a.menu_help.entrycget(a.UPDATE_MENU_INDEX, "label")
+    assert "Nouvelle version disponible" in a.lbl_msg.cget("text")
+
+
+def test_automatic_check_at_startup_only_when_due(book, tmp_path):
+    _need_display()
+    from dnet_diag.ui.app import App
+    from dnet_diag.updater import UpdateResult
+    calls = []
+
+    def checker(include_prereleases=True):
+        calls.append(1)
+        return UpdateResult("a_jour", __version__)
+    store = ProfileStore(tmp_path / "d")
+    prefs = Preferences(tmp_path / "p")
+    a = App(Config(), book, demo=False, store=store, prefs=prefs, update_checker=checker)
+    a.after_cancel  # (planification interne: on déclenche directement le délai de 2,5 s)
+    assert prefs.update_check_due() is True
+    a._startup_update_check()
+    assert _wait(a, lambda: calls)
+    a._on_close()
+    prefs.mark_update_checked()
+    assert prefs.update_check_due() is False                       # déjà vérifié aujourd'hui: pas de nouvel appel
+    prefs.set("check_updates", False)
+    prefs.set("last_update_check", "")
+    assert prefs.update_check_due() is False                       # désactivé dans Options
+
+
+# ============================================ boîtes de dialogue en français, pas de CustomTkinter
 def test_french_yes_no_and_string_dialogs(app):
     from dnet_diag.ui.dialogs import StringDialog, YesNoDialog
-    d = YesNoDialog(app, "Supprimer", "Supprimer ce site ?", yes="Supprimer", no="Annuler", danger=True)
+    d = YesNoDialog(app, "Supprimer", "Supprimer ce site ?", yes="Supprimer", no="Annuler")
     _pump(app, 0.3)
     assert d.btn_yes.cget("text") == "Supprimer" and d.btn_no.cget("text") == "Annuler"
     d.btn_yes.invoke()
     assert d.result is True
-    d2 = YesNoDialog(app, "t", "m")                            # défauts en français, « Non » par défaut
+    d2 = YesNoDialog(app, "t", "m")
     assert d2.btn_yes.cget("text") == "Oui" and d2.btn_no.cget("text") == "Non"
     d2._cancel()
     assert d2.result is False
@@ -490,8 +708,12 @@ def test_french_yes_no_and_string_dialogs(app):
     assert s2.result is None
 
 
-def test_no_english_system_dialogs_left_in_the_ui():
-    """Les messagebox/simpledialog de Tk suivent la langue de Windows (Yes/No, Cancel): on utilise les nôtres."""
+def test_no_system_dialogs_and_no_customtkinter_left():
+    """Les messagebox/simpledialog de Tk suivent la langue de Windows (Yes/No, Cancel); CustomTkinter est retiré."""
     from pathlib import Path
-    src = (Path(__file__).resolve().parents[1] / "dnet_diag" / "ui" / "app.py").read_text(encoding="utf-8")
-    assert "messagebox" not in src and "simpledialog" not in src
+    ui = Path(__file__).resolve().parents[1] / "dnet_diag" / "ui"
+    for f in ui.glob("*.py"):
+        src = f.read_text(encoding="utf-8")
+        assert "messagebox" not in src and "simpledialog" not in src and "customtkinter" not in src, f.name
+    reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8")
+    assert "customtkinter" not in reqs

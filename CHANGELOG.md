@@ -4,6 +4,16 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.1] - 2026-12-04
+
+- **Renommé « DNET Tool »** (le dossier de données `%APPDATA%\DNET Diag` est copié automatiquement vers `%APPDATA%\DNET Tool`).
+- **Interface Windows classique** (tkinter/ttk natif, plus de CustomTkinter): barre de menus **Fichier / Édition / Affichage / Connexion / Options / Aide**, barre d'outils, barre d'état, panneau des sites à gauche, boîtes de dialogue standard, raccourcis clavier (`F5`, `Ctrl+B`, `Ctrl+F`, `Alt+Entrée`…), thème clair ou sombre.
+- **Réglages du site** dans une fenêtre à onglets (Général, Connexion, Noeuds, Options).
+- **Mises à jour intégrées**: *Aide ▸ Rechercher les mises à jour…* lit les releases GitHub, affiche les nouveautés, télécharge l'installateur, vérifie sa somme SHA-256 puis l'installe; vérification automatique au démarrage (une fois par jour, désactivable), option pour inclure les préversions.
+- **Installateur Windows permanent** (Inno Setup, assistant en français, menu Démarrer, raccourci de démonstration, désinstallation propre, installation sans droits administrateur possible); l'archive portable reste offerte.
+- Instance unique (une seule fenêtre à la fois), boîte *À propos*.
+- CI: construction de l'installateur et test d'installation / désinstallation silencieuse sous Windows.
+
 ## [0.1.0-beta.4] - 2026-12-03
 
 - Langue : toutes les boîtes de dialogue de confirmation et de saisie sont maintenant en français (« Oui/Non », « Annuler »…), au lieu de celles du système qui suivent la langue de Windows; le README affiché par défaut sur GitHub est en français (`README.en.md` pour l'anglais).

@@ -1,46 +1,56 @@
 <p align="center">
-  <img src="docs/images/dnet-diag-banner-fr.png" alt="DNET Diag — Diagnostic DeviceNet, directement de l’automate" width="1200">
+  <img src="docs/images/dnet-tool-banner-fr.png" alt="DNET Tool — Diagnostic DeviceNet, directement de l’automate" width="1200">
 </p>
 
-<h1 align="center">DNET Diag</h1>
+<h1 align="center">DNET Tool</h1>
 
 <p align="center">
   <strong>Diagnostic DeviceNet pour les automates Allen-Bradley Logix.</strong><br>
-  Compteurs de fautes, journal de 20 événements avec heures et pistes de solution en français, lus directement dans l’automate.
+  Une vraie application Windows : compteurs de fautes, journal de 20 événements avec heures, pistes de dépannage en français, lus directement dans l’automate.
 </p>
 
 <p align="center">
   <a href="https://github.com/Installation-04/DNETTOOL/actions/workflows/ci.yml"><img src="https://github.com/Installation-04/DNETTOOL/actions/workflows/ci.yml/badge.svg?branch=main" alt="État de la CI"></a>
   <a href="https://github.com/Installation-04/DNETTOOL/releases"><img src="https://img.shields.io/github/v/release/Installation-04/DNETTOOL?include_prereleases&amp;label=version&amp;color=0f5d8c" alt="Dernière version, préversions incluses"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-0f5d8c" alt="Licence MIT"></a>
-  <img src="https://img.shields.io/badge/Windows-x64-0f5d8c" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Windows-installateur%20%2B%20portable-0f5d8c" alt="Windows: installateur et version portable">
   <img src="https://img.shields.io/badge/EtherNet%2FIP%20%7C%20DF1%20s%C3%A9rie-0f5d8c" alt="EtherNet/IP et DF1 série">
 </p>
 
 <p align="center"><a href="README.en.md" lang="en">English</a> · <strong>Français</strong></p>
 
 <p align="center">
-  <a href="#installer-dnet-diag"><strong>Installer DNET Diag</strong></a> ·
-  <a href="#captures-décran">Explorer l’application</a> ·
+  <a href="#installer-dnet-tool"><strong>Installer DNET Tool</strong></a> ·
+  <a href="#lapplication">L’application</a> ·
+  <a href="#captures-décran">Captures</a> ·
   <a href="docs/STANDARD.md">Guide du standard automate</a> ·
   <a href="https://github.com/Installation-04/DNETTOOL/releases">Téléchargements</a>
 </p>
 
-Quand un noeud DeviceNet décroche, l’afficheur du scanner ne montre qu’un numéro. DNET Diag lit le scanner d’un **1769-SDN/B** (CompactLogix, ControlLogix ou module distant) et en fait un portrait clair : quel noeud, quel code d’erreur, depuis quand, combien de fois, et quoi vérifier en premier.
+Quand un noeud DeviceNet décroche, l’afficheur du scanner ne montre qu’un numéro. DNET Tool lit le scanner d’un **1769-SDN/B** (CompactLogix, ControlLogix ou module distant) et en fait un portrait clair : quel noeud, quel code d’erreur, depuis quand, combien de fois, et quoi vérifier en premier.
 
-L’outil a deux parties : un petit **standard automate** (un type défini par l’utilisateur, quelques tags et une routine en Structured Text qui journalise les fautes) et un **outil Windows** qui lit ces tags par EtherNet/IP ou par câble série. Le standard est généré à partir d’un seul fichier source : la même logique s’installe chez n’importe quel client en quelques minutes. Rien n’est codé en dur pour un site, un slot ou un nom de scanner.
+L’outil a deux parties : un petit **standard automate** (un type défini par l’utilisateur, quelques tags et une routine en Structured Text qui journalise les fautes) et une **application Windows** qui lit ces tags par EtherNet/IP ou par câble série. Le standard est généré à partir d’un seul fichier source : la même logique s’installe chez n’importe quel client en quelques minutes. Rien n’est codé en dur pour un site, un slot ou un nom de scanner.
 
 > [!NOTE]
-> **Logiciel en bêta.** Les décodeurs, la logique du journal, les exports, l’interface et les deux protocoles sont couverts par des tests automatisés, mais la lecture des tags de module réels, de la structure `DNET_Log`, la liaison série DF1 et les imports dans Studio 5000 **n’ont pas encore été validés sur un vrai automate**. Essaie-le sur un banc d’essai ou avec l’accord du client avant de t’y fier. Voir les [limites connues](docs/STANDARD.md#7-limites-connues).
+> **Logiciel en bêta.** Les décodeurs, la logique du journal, les exports, l’interface, les mises à jour et les deux protocoles sont couverts par des tests automatisés, mais la lecture des tags de module réels, de la structure `DNET_Log`, la liaison série DF1 et les imports dans Studio 5000 **n’ont pas encore été validés sur un vrai automate**. Essaie-le sur un banc d’essai ou avec l’accord du client avant de t’y fier. Voir les [limites connues](docs/STANDARD.md#7-limites-connues).
 
-## Installer DNET Diag
+## Installer DNET Tool
 
-**Windows (recommandé)**
+**Windows (recommandé) : l’installateur**
 
-1. Télécharge `DNET_Diag-…-windows-x64.exe` depuis les [Releases](https://github.com/Installation-04/DNETTOOL/releases) et vérifie-le avec `SHA256SUMS.txt`.
-2. L’exécutable n’est **pas signé** : si SmartScreen affiche un avertissement, choisis *Informations complémentaires → Exécuter quand même*.
-3. Essaie-le sans automate : `DNET_Diag.exe --demo`.
-4. Clique sur **Réglages du client…**, entre le nom du client, l’adresse de l’automate et les noms des noeuds, puis clique sur **Connecter**. L’application **mémorise chaque client automatiquement** : aucun fichier à modifier, à copier ni à garder à côté de l’exécutable.
+1. Télécharge `DNET_Tool_Setup_v….exe` depuis les [Releases](https://github.com/Installation-04/DNETTOOL/releases) et vérifie-le avec `SHA256SUMS.txt`.
+2. Lance-le. Les programmes ne sont **pas signés** : si SmartScreen affiche un avertissement, choisis *Informations complémentaires → Exécuter quand même*.
+3. L’assistant (en français) te laisse choisir d’installer **pour toi seulement** (sans droits administrateur) ou **pour tous les utilisateurs**, ainsi qu’une icône sur le bureau.
+4. DNET Tool est installé de façon **permanente** : raccourcis dans le menu Démarrer, entrée dans *Applications et fonctionnalités* (désinstallation propre), dossier `Standard automate` avec les fichiers pour Studio 5000 et la documentation.
+5. Au premier lancement, ouvre **Fichier ▸ Nouveau site…**, entre le nom du client, l’adresse de l’automate et les noms des noeuds, puis **Connexion ▸ Connecter** (`F5`). L’application **mémorise chaque site automatiquement** : aucun fichier à modifier ni à copier.
+
+Pour essayer sans automate : raccourci *DNET Tool* avec l’option `--demo`, ou `DNET_Tool.exe --demo`.
+
+**Sans installation :** `DNET_Tool_Portable_v….zip` — décompresse-le n’importe où (clé USB comprise) et lance `DNET_Tool.exe`.
+
+**Mises à jour intégrées.** Le menu **Aide ▸ Rechercher les mises à jour…** lit la dernière version publiée sur GitHub, affiche les nouveautés, télécharge l’installateur, **vérifie sa somme SHA-256**, puis ferme l’application, installe et la relance. Tes sites, réglages et historiques sont conservés. Une vérification discrète se fait aussi au démarrage, une fois par jour (désactivable dans **Options**).
+
+**Désinstaller :** *Applications et fonctionnalités → DNET Tool* (ou le raccourci du menu Démarrer). L’assistant demande s’il faut aussi supprimer tes sites et historiques ; par défaut, ils sont gardés.
 
 **Depuis les sources** (Python 3.11+, avec `tkinter`)
 
@@ -51,7 +61,7 @@ pip install -r requirements.txt
 python run_dnet_diag.py --demo
 ```
 
-Pour installer le **standard automate** dans le projet d’un client, télécharge `DNET-Standard-automate.zip` depuis la release (ou lance `python plc/make_l5x.py`) et suis le [guide pas à pas](docs/STANDARD.md).
+Pour installer le **standard automate** dans le projet d’un client, utilise le dossier `Standard automate` de l’installation (ou `DNET-Standard-automate.zip` de la release, ou `python plc/make_l5x.py`) et suis le [guide pas à pas](docs/STANDARD.md).
 
 <details>
 <summary>Options de la ligne de commande</summary>
@@ -59,102 +69,114 @@ Pour installer le **standard automate** dans le projet d’un client, téléchar
 <br>
 
 ```sh
-DNET_Diag.exe --demo                                  # données simulées, sans automate
-DNET_Diag.exe --connect                               # connexion au démarrage, au dernier client utilisé
-DNET_Diag.exe --ip 192.168.1.10                       # remplace l'adresse de l'automate
-DNET_Diag.exe --config acme.json                      # avancé : partir d'un fichier de réglages exporté
-DNET_Diag.exe --serial COM3 --baud 19200              # DF1 série au lieu d'EtherNet/IP
-DNET_Diag.exe --theme light                           # thème clair (sombre par défaut)
+DNET_Tool.exe --demo                                  # données simulées, sans automate
+DNET_Tool.exe --connect                               # connexion au démarrage, au dernier site utilisé
+DNET_Tool.exe --ip 192.168.1.10                       # remplace l'adresse de l'automate
+DNET_Tool.exe --serial COM3 --baud 19200              # DF1 série au lieu d'EtherNet/IP
+DNET_Tool.exe --theme sombre                          # thème sombre (clair par défaut)
+DNET_Tool.exe --config acme.json                      # avancé : partir d'un fichier de réglages exporté
 ```
 
 </details>
 
+## L’application
+
+DNET Tool se comporte comme une application Windows classique : barre de menus, barre d’outils, panneau des sites à gauche, onglets, barre d’état, boutons et boîtes de dialogue standard (en français).
+
+| Menu | Ce qu’on y trouve |
+| --- | --- |
+| **Fichier** | Nouveau site ou dossier, importer / exporter les réglages d’un site, exports CSV, rapport PDF, sauvegarder tous les sites / restaurer, quitter |
+| **Édition** | Copier le résumé, ajouter une note d’intervention, enregistrer une visite, renommer / déplacer / supprimer, rechercher un site, **Réglages du site…** |
+| **Affichage** | Panneau des sites, thème sombre, choix de l’onglet (`Ctrl+1` à `Ctrl+9`), vider la session |
+| **Connexion** | Connecter / Déconnecter (`F5`), remise à zéro des compteurs, réglages de connexion |
+| **Options** | Alerte sonore, empêcher la veille du PC, autoriser la remise à zéro, **mises à jour au démarrage**, préversions |
+| **Aide** | Guide d’installation du standard, notes de version, signaler un problème, **Rechercher les mises à jour…**, **À propos** |
+
 ## Ce que tu peux faire
 
-| Pour ton appel de service | Dans DNET Diag |
+| Pour ton appel de service | Dans DNET Tool |
 | --- | --- |
-| **Voir l’état d’un coup d’œil** | Un grand bandeau : vert *DeviceNet OK*, rouge *DÉFAUT DEVICENET*, avec l’état du scanner (Run, Idle, Faulted, Disabled) et le nombre de noeuds en défaut. |
-| **Trouver le noeud fautif** | Grille des noeuds avec nom, MAC ID, couleur d’état, code d’erreur en français, compteur de fautes et durée de la faute active. Un clic sur un noeud donne la cause probable et les actions recommandées. |
-| **Savoir quand c’est arrivé** | Journal des 20 dernières fautes, de la plus récente à la plus ancienne, avec heure d’apparition, heure de disparition et durée, calculées sur l’**horloge de l’automate** (pas celle du portable). Filtre par noeud. |
-| **Comprendre le scanner** | Chaque bit de `StatusRegister` expliqué, adresse et statut du scanner, device scrolling. Rien n’est inventé : `DnetPowerDetect` s’affiche tel que lu, avec la mention *à valider*. |
-| **Se fier aux heures** | Si l’horloge de l’automate n’a jamais été réglée (heures comme 1998-01-01), l’outil le dit au lieu d’afficher une faute de 29 ans, et avertit quand l’horloge de l’automate diffère de celle du portable. |
-| **Chercher un code** | Dictionnaire consultable des codes d’état DeviceNet 65 à 99 avec cause et action; un code inconnu renvoie au manuel 1769-UM009. |
-| **Obtenir des pistes** | Un onglet **Diagnostic** avec des pistes à vérifier sur place : beaucoup de noeuds en défaut en même temps pointent vers l’alimentation 24 V, le câble principal ou les terminaisons plutôt que vers autant d’appareils en panne; le code 72 ou 78 distingue une coupure récente d’un noeud qui n’a jamais communiqué; des fautes répétées suggèrent un connecteur intermittent. Ce sont des pistes, pas des conclusions. |
-| **Voir tout le réseau** | Une **carte** 8×8 des 64 adresses colorées selon l’état (défaut, avertissement, OK, absent, scanner); un clic sur une case donne le détail. |
-| **Attraper ce que le journal rate** | Un onglet **Session** qui note tout changement pendant ta connexion (noeud qui tombe, qui revient, code qui change, mode du scanner, lien perdu), avec une **alerte sonore** facultative. Utile quand l’horloge de l’automate est fausse. |
-| **Surveiller toute la nuit** | Laisse le portable branché : le journal de **Session** est gardé par site et survit à la fermeture de l’application, un noeud qui **tombe trois fois en une heure** est signalé comme intermittent dans l’onglet Diagnostic, et Windows ne se met pas en veille (désactivable). |
-| **Repérer les fautifs** | Un onglet **Statistiques** qui classe les noeuds par nombre de fautes, avec durée moyenne et totale. |
-| **Organiser clients et sites** | Un panneau **Clients et sites** avec **dossiers et sous-dossiers**, une recherche, et déplacer / renommer / supprimer. Chaque site garde ses réglages de connexion, les **noms et descriptions des noeuds** (équipement, notes), des **notes sur le site** et son propre historique. Rien à enregistrer à la main : tout est mémorisé automatiquement. |
-| **Garder un historique** | Un onglet **Historique** avec des notes d’intervention datées et des **visites** enregistrées (une photo du réseau et des compteurs). L’onglet Statistiques montre ensuite l’écart depuis ta dernière visite. |
-| **Sauvegarder et restaurer** | Une copie de tout est faite **automatiquement chaque jour** (les 14 dernières sont gardées); **Sauvegarder tout…** et **Restaurer…** déplacent tout sur un autre poste. Une restauration n’écrase jamais rien : elle va dans un nouveau dossier. |
-| **Rédiger le rapport** | CSV du journal et des compteurs, rapport PDF et un bouton **Copier résumé** qui met un texte court dans le presse-papiers pour ton rapport d’intervention. |
-| **Remettre les compteurs à zéro** | **Reset compteurs** est disponible par défaut et demande toujours une confirmation à l’écran. C’est la seule écriture de l’outil (`DNET_ResetCmd`); on peut la désactiver par site dans les réglages du client pour garder l’outil strictement en lecture seule. |
-| **Travailler partout** | EtherNet/IP (CompactLogix : IP seule; ControlLogix : IP et slot) ou DF1 série par RS-232 ou adaptateur USB-série. La lecture se fait dans un thread séparé, avec reconnexion automatique et indicateur de latence. |
+| **Voir l’état d’un coup d’œil** | Un bandeau : vert *DeviceNet OK*, rouge *DÉFAUT DEVICENET*, avec l’état du scanner (Run, Idle, Faulted, Disabled) et le nombre de noeuds en défaut. |
+| **Trouver le noeud fautif** | Grille des noeuds avec nom, équipement, MAC ID, code d’erreur en français, compteur de fautes et durée de la faute active. Un clic sur un noeud donne la cause probable et les actions recommandées. |
+| **Savoir quand c’est arrivé** | Journal des 20 dernières fautes, de la plus récente à la plus ancienne, avec heure d’apparition, heure de disparition et durée, calculées sur l’**horloge de l’automate**. Filtre par noeud. |
+| **Obtenir des pistes** | Un onglet **Diagnostic** : beaucoup de noeuds en défaut en même temps pointent vers l’alimentation 24 V, le câble principal ou les terminaisons plutôt que vers autant d’appareils en panne; le code 72 ou 78 distingue une coupure récente d’un noeud qui n’a jamais communiqué; des fautes répétées suggèrent un connecteur intermittent. Ce sont des pistes, pas des conclusions. |
+| **Voir tout le réseau** | Une **carte** 8×8 des 64 adresses colorées selon l’état; un clic sur une case donne le détail. |
+| **Surveiller toute la nuit** | Laisse le portable branché : le journal de **Session** est gardé par site, un noeud qui **tombe trois fois en une heure** est signalé comme intermittent, et Windows ne se met pas en veille (désactivable). |
+| **Organiser clients et sites** | **Dossiers et sous-dossiers**, recherche, déplacer / renommer / supprimer. Chaque site garde ses réglages, les **noms et descriptions des noeuds**, des **notes**, et son historique. Tout est mémorisé automatiquement. |
+| **Garder un historique** | Notes d’intervention datées et **visites** enregistrées (photo du réseau et des compteurs); l’onglet Statistiques montre l’écart depuis la dernière visite. |
+| **Sauvegarder et restaurer** | Une copie de tout est faite **automatiquement chaque jour** (14 jours gardés); **Sauvegarder tous les sites…** et **Restaurer…** déplacent tout sur un autre poste, sans rien écraser. |
+| **Se fier aux heures** | Si l’horloge de l’automate n’a jamais été réglée (heures comme 1998-01-01), l’outil le dit au lieu d’afficher une faute de 29 ans, et avertit quand elle diffère de celle du portable. |
+| **Comprendre le scanner** | Chaque bit de `StatusRegister` expliqué; `DnetPowerDetect` s’affiche tel que lu, avec la mention *à valider*. |
+| **Chercher un code** | Dictionnaire des codes d’état DeviceNet 65 à 99 avec cause et action; un code inconnu renvoie au manuel 1769-UM009. |
+| **Rédiger le rapport** | CSV du journal, des compteurs et de la session, rapport PDF, et **Copier le résumé** pour ton rapport d’intervention. |
+| **Remettre les compteurs à zéro** | Disponible par défaut, toujours confirmé à l’écran. C’est la seule écriture de l’outil (`DNET_ResetCmd`); désactivable par site pour garder l’outil strictement en lecture seule. |
+| **Travailler partout** | EtherNet/IP (CompactLogix : IP seule; ControlLogix : IP et slot) ou DF1 série par RS-232 / adaptateur USB-série. La lecture se fait en arrière-plan, avec reconnexion automatique. |
 
 Si le standard n’est pas installé dans l’automate, l’outil le dit clairement et affiche quand même l’état du scanner au lieu de planter. Si le standard installé est plus récent que ce que l’outil supporte, il avertit.
 
 ## Captures d’écran
 
-### Ton réseau d’un coup d’œil
+Rendu sous Linux avec le thème « clam », proche de l’aspect Windows (sous Windows, l’application utilise les contrôles natifs).
 
-Le bandeau et la grille des noeuds. Ici, le noeud 16 est absent (code 78) depuis 17 minutes. Mode démo, thème sombre.
+### Une application Windows classique
 
-![Grille des noeuds avec une faute active sur le noeud 16, thème sombre](docs/images/noeuds-dark.png)
+![Fenêtre principale: panneau des sites, onglets, grille des noeuds, barre d’état](docs/images/noeuds.png)
 
-### Cause probable et quoi faire
+![Menu Fichier ouvert](docs/images/menu-fichier.png)
 
-Un clic sur un noeud affiche la cause et les actions recommandées, depuis combien de temps la faute est active et combien de fois elle est survenue depuis le dernier reset.
+### Mises à jour intégrées
 
-![Détail d'un noeud avec cause probable et action recommandée](docs/images/detail-noeud-dark.png)
+Aide ▸ Rechercher les mises à jour… : nouveautés, téléchargement et installation.
+
+![Boîte « Mises à jour » avec une nouvelle version](docs/images/mises-a-jour.png)
+
+![Menu Aide](docs/images/menu-aide.png)
+
+![Boîte « À propos »](docs/images/a-propos.png)
 
 ### Tout le réseau d’un coup d’œil
 
 Les 64 adresses DeviceNet. Ici, une panne de réseau fait tomber les noeuds 12 à 19 en même temps (données simulées).
 
-![Carte du réseau avec les noeuds 12 à 19 en défaut](docs/images/reseau-dark.png)
+![Carte du réseau avec les noeuds 12 à 19 en défaut](docs/images/reseau.png)
 
 ### Pistes de diagnostic
 
 Quand plusieurs noeuds tombent ensemble, l’outil pointe une cause commune et liste quoi vérifier, dans l’ordre.
 
-![Onglet Diagnostic avec des pistes](docs/images/diagnostic-dark.png)
+![Onglet Diagnostic avec des pistes](docs/images/diagnostic.png)
 
-### Le journal des 20 dernières fautes
+### Cause probable et quoi faire
 
-De la plus récente à la plus ancienne, avec les heures d’apparition et de disparition et la durée de chaque faute. La faute active est en rouge.
+Un clic sur un noeud affiche la cause et les actions recommandées, l’historique du noeud, et permet de lui donner un nom et une description.
 
-![Journal des fautes, thème sombre](docs/images/journal-dark.png)
+![Détail d’un noeud](docs/images/detail-noeud.png)
 
-### Ce qui a changé pendant ta connexion
+### Journal, session et historique
 
-![Onglet Session avec les événements en direct](docs/images/session-dark.png)
+![Journal des fautes](docs/images/journal.png)
 
-### Dossiers, sites et descriptions de noeuds
+![Session: ce qui change pendant la connexion](docs/images/session.png)
 
-Les clients et les sites en dossiers et sous-dossiers à gauche, avec une colonne « Équipement » tirée des descriptions de noeuds. Tout est mémorisé automatiquement.
+![Historique du site: notes et visites](docs/images/historique.png)
 
-![Panneau Clients et sites avec dossiers, et colonne Équipement](docs/images/noeuds-dark.png)
+### Réglages du site
 
-### Historique du site
+Une feuille de propriétés à onglets (Général, Connexion, Noeuds, Options), mémorisée automatiquement pour chaque site.
 
-Des notes datées et des visites enregistrées pour chaque site.
+![Réglages du site, onglet Connexion](docs/images/reglages-connexion.png)
 
-![Onglet Historique avec des notes et une visite enregistrée](docs/images/historique-dark.png)
+![Réglages du site, onglet Noeuds](docs/images/reglages-noeuds.png)
 
-### Réglages par site, mémorisés automatiquement
+### Statistiques, scanner, codes et thème sombre
 
-![Fenêtre des réglages du client](docs/images/reglages-dark.png)
+![Statistiques par noeud](docs/images/statistiques.png)
 
-### Statut du scanner et dictionnaire des codes
+![Onglet Scanner](docs/images/scanner.png)
 
-Chaque bit d’état avec son explication, et un dictionnaire consultable des codes DeviceNet.
+![Dictionnaire des codes](docs/images/codes.png)
 
-![Onglet Scanner avec les bits du registre d'état](docs/images/scanner-dark.png)
-![Dictionnaire des codes avec recherche](docs/images/codes-dark.png)
-
-### Thème clair, pour une usine bien éclairée
-
-![Grille des noeuds en thème clair](docs/images/noeuds-light.png)
+![Thème sombre](docs/images/noeuds-sombre.png)
 
 ## Comment ça marche
 
@@ -165,7 +187,7 @@ Scanner 1769-SDN/B ──► routine DNET_STATUS ──► tags DNET_Count / DNE
                        DF1 série    (RS-232)   ◄─────┘
                                  │
                                  ▼
-                       DNET Diag (Windows)  ──►  écran · CSV · PDF · presse-papiers
+                       DNET Tool (Windows)  ──►  écran · CSV · PDF · presse-papiers
 ```
 
 La routine détecte le front montant et descendant du bit de défaut de chaque noeud, compte les fautes et les écrit dans un journal circulaire de 20 événements. L’outil ne fait que lire ces tags et les tags de module du scanner (`Local:1:I.Status…`).
@@ -174,7 +196,7 @@ La routine détecte le front montant et descendant du bit de défaut de chaque n
 
 | Accès | Comment l’utiliser |
 | --- | --- |
-| **EtherNet/IP** | Par défaut. Entre l’adresse IP de l’automate dans **Réglages du client…**. Pour un dépannage rapide, un câble Ethernet direct et une IP fixe sur le portable suffisent. |
+| **EtherNet/IP** | Par défaut. Entre l’adresse IP de l’automate (barre d’outils ou **Réglages du site…**). Pour un dépannage rapide, un câble Ethernet direct et une IP fixe sur le portable suffisent. |
 | **DF1 série** | Pour les automates sans Ethernet. Port RS-232 de la CPU, au besoin avec un adaptateur USB-série (`--serial COM3`). Mêmes tags, cycle plus lent. [Guide série](docs/STANDARD.md#4-branchement-du-portable-à-lautomate). |
 | **Port USB de la CPU** | Non supporté : ce n’est pas un port COM, il passe par le driver USB de Rockwell. |
 | **Démo** | `--demo` : données simulées avec un noeud en défaut, des événements passés et des compteurs variés. |
@@ -194,11 +216,11 @@ La voie sûre est **l’UDT en L5X + le CSV de tags + la routine copiée-collée
 ## Documentation et contribution
 
 - **Installer et configurer :** [guide du standard automate](docs/STANDARD.md). Fichiers de réglages facultatifs à importer ou exporter : [exemple EtherNet/IP](config/exemple_client.json), [exemple série](config/exemple_serie.json).
-- **Développer et contribuer :** [guide de contribution](CONTRIBUTING.md); lance les tests avec `python -m pytest -q` (sous Linux sans écran : `xvfb-run -a python -m pytest -q`).
+- **Développer et contribuer :** [guide de contribution](CONTRIBUTING.md); lance les tests avec `python -m pytest -q` (sous Linux sans écran : `xvfb-run -a python -m pytest -q`); l’installateur se construit avec `build.bat` (Windows).
 - **Suivre le projet :** [journal des changements](CHANGELOG.md), [releases](https://github.com/Installation-04/DNETTOOL/releases), [suivi des issues](https://github.com/Installation-04/DNETTOOL/issues) et [politique de sécurité](SECURITY.md).
 
 Les retours du terrain sont la contribution la plus utile en ce moment : une capture d’écran ou le message exact d’un vrai automate aide plus que tout.
 
 ## Licence
 
-DNET Diag est publié sous [licence MIT](LICENSE). C’est une aide au diagnostic : il ne remplace ni la documentation de l’automate ni les procédures de sécurité de l’usine.
+DNET Tool est publié sous [licence MIT](LICENSE). C’est une aide au diagnostic : il ne remplace ni la documentation de l’automate ni les procédures de sécurité de l’usine.

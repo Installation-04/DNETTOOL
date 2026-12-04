@@ -14,4 +14,5 @@ Sont visées : exécution de code ou lecture de fichiers via un fichier de confi
 ## Bonnes pratiques pour les exploitants
 - La seule écriture possible dans l'automate est la remise à zéro des compteurs (`DNET_ResetCmd`). Elle est disponible par défaut, toujours confirmée à l'écran, et peut être désactivée par site (« Autoriser le reset des compteurs » dans les réglages du client) pour garder l'outil en lecture seule.
 - Ne branche pas un portable sur un réseau de production sans l'accord du client; EtherNet/IP et DF1 n'ont pas d'authentification.
+- Les mises à jour sont téléchargées depuis les releases GitHub de ce dépôt et vérifiées avec leur somme SHA-256 avant d'être lancées. Les programmes ne sont pas encore signés (SmartScreen peut avertir).
 - Les réglages des clients (adresses IP, noms de noeuds) sont gardés dans le dossier de données de ton profil et peuvent être exportés en fichier : ne publie pas ces fichiers.

@@ -37,12 +37,12 @@ jobs:
           awk -v h="## [$V]" 'index($0,h)==1{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
           cat >> notes.md <<'NOTES'
 
-          Windows : exécutable de test non signé. SmartScreen peut afficher un avertissement (Informations complémentaires → Exécuter quand même). Vérifiez SHA256SUMS.txt.
+          Windows : téléchargez DNET_Tool_Setup_…exe (installateur, recommandé) ou DNET_Tool_Portable_…zip (sans installation). Les programmes ne sont pas signés: SmartScreen peut afficher un avertissement (Informations complémentaires → Exécuter quand même). Vérifiez SHA256SUMS.txt. Une version déjà installée se met à jour depuis Aide → Rechercher les mises à jour.
           Automate : le paquet DNET-Standard-automate.zip contient le standard (UDT, tags, routine ST) et les fichiers générés pour Local:1; voir docs/STANDARD.md.
           Préversion : à valider sur un vrai automate avant usage chez un client.
           NOTES
           # Le brouillon crée le tag (sur le commit exécuté) seulement à la publication.
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "DNET Diag $TAG" --notes-file notes.md
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "DNET Tool $TAG" --notes-file notes.md
   windows:
     needs: prepare
     runs-on: windows-latest
@@ -55,24 +55,18 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - name: Build the executable
-        run: >
-          pyinstaller --noconfirm --clean --onefile --windowed --name DNET_Diag --paths app
-          --add-data "app/codes_fr.json;." --collect-data customtkinter
-          --exclude-module pytest --exclude-module matplotlib --exclude-module numpy --exclude-module pandas
-          app/run_dnet_diag.py
-      - name: Check the executable starts
+      - name: Build the application, the installer and the portable archive
         shell: pwsh
-        run: |
-          $p = Start-Process -FilePath dist/DNET_Diag.exe -ArgumentList "--version" -PassThru -Wait -NoNewWindow
-          if ($p.ExitCode -ne 0) { exit 1 }
-      - name: Name the asset
+        run: ./scripts/build_windows.ps1
+      - name: Test the installer (silent install and uninstall)
         shell: pwsh
-        run: Copy-Item dist/DNET_Diag.exe "DNET_Diag-${{ needs.prepare.outputs.tag }}-windows-x64.exe"
+        run: ./scripts/test_installer.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: DNET_Diag-*-windows-x64.exe
+          path: |
+            dist/DNET_Tool_Setup_v*.exe
+            dist/DNET_Tool_Portable_v*.zip
           if-no-files-found: error
   package:
     needs: prepare

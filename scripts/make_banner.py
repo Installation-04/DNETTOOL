@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Génère les bannières du README (docs/images/dnet-diag-banner-{en,fr}.png). Nécessite Pillow."""
+"""Génère les bannières du README de DNET Tool (docs/images/dnet-tool-banner-{en,fr}.png). Nécessite Pillow."""
 import sys
 from pathlib import Path
 
@@ -35,7 +35,7 @@ def make(lang: str, out: Path):
         d.line([(s(cx), s(390)), (s(cx), s(320))], fill="#d9ecf7", width=s(8))
         d.ellipse([s(cx - 24), s(296 - 24), s(cx + 24), s(296 + 24)], fill=col)
 
-    d.text((s(400), s(225)), "DNET Diag", font=font("Inter-Bold.otf", 160), fill="white")
+    d.text((s(400), s(225)), "DNET Tool", font=font("Inter-Bold.otf", 160), fill="white")
     d.text((s(404), s(430)), TAGLINES[lang], font=font("Inter-Medium.otf", 42), fill="#e8f2f9")
 
     # panneau « grille des noeuds »
@@ -67,4 +67,4 @@ if __name__ == "__main__":
     out_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/images")
     out_dir.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "fr"):
-        make(lang, out_dir / f"dnet-diag-banner-{lang}.png")
+        make(lang, out_dir / f"dnet-tool-banner-{lang}.png")

@@ -4,13 +4,14 @@ Organisation en arborescence: des **dossiers** (et sous-dossiers à volonté) qu
 Un site = un automate avec ses réglages (connexion, noms et descriptions des noeuds, notes), son historique de
 notes d'intervention et ses visites enregistrées.
 
-Tout est gardé dans le dossier de données de l'utilisateur: %APPDATA%\\DNET Diag sous Windows, ~/.config/dnet-diag
+Tout est gardé dans le dossier de données de l'utilisateur: %APPDATA%\\DNET Tool sous Windows, ~/.config/dnet-tool
 ailleurs.
 """
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 import uuid
 from datetime import datetime
@@ -24,11 +25,19 @@ VERSION = 2
 
 
 def app_data_dir() -> Path:
+    """Dossier de données de l'utilisateur. Reprend automatiquement les données de l'ancien nom (DNET Diag)."""
     if os.name == "nt":
         base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-        return base / "DNET Diag"
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return base / "dnet-diag"
+        new, old = base / "DNET Tool", base / "DNET Diag"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        new, old = base / "dnet-tool", base / "dnet-diag"
+    if not new.exists() and old.is_dir():
+        try:
+            shutil.copytree(old, new)              # copie (l'ancien dossier reste intact)
+        except OSError:
+            pass
+    return new
 
 
 def site_label(cfg: Config) -> str:
@@ -372,7 +381,7 @@ class ProfileStore:
         """Ajoute le contenu d'une sauvegarde dans un nouveau dossier « Restauré le … » (rien n'est écrasé)."""
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(d, dict) or not isinstance(d.get("items"), dict):
-            raise ValueError("Ce fichier n'est pas une sauvegarde de DNET Diag")
+            raise ValueError("Ce fichier n'est pas une sauvegarde de DNET Tool")
         mapping = {old: self._new_id() for old in d["items"]}
         root = self.create_folder(f"Restauré le {datetime.now():%Y-%m-%d %H:%M}")
         n = 0
