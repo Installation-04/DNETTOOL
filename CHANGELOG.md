@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.1] - 2026-12-04
+
 - **Renommé « DNET Tool »** (le dossier de données `%APPDATA%\DNET Diag` est copié automatiquement vers `%APPDATA%\DNET Tool`).
 - **Interface Windows classique** (tkinter/ttk natif, plus de CustomTkinter): barre de menus **Fichier / Édition / Affichage / Connexion / Options / Aide**, barre d'outils, barre d'état, panneau des sites à gauche, boîtes de dialogue standard, raccourcis clavier (`F5`, `Ctrl+B`, `Ctrl+F`, `Alt+Entrée`…), thème clair ou sombre.
 - **Réglages du site** dans une fenêtre à onglets (Général, Connexion, Noeuds, Options).
