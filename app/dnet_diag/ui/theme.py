@@ -78,7 +78,10 @@ def apply_theme(root, mode: str = "clair") -> dict:
     st.configure("Treeview", rowheight=rowh, background=p["field_bg"], fieldbackground=p["field_bg"],
                  foreground=p["fg"])
     st.map("Treeview", background=[("selected", p["sel_bg"])], foreground=[("selected", p["sel_fg"])])
-    st.configure("Treeview.Heading", background=p["head_bg"] if not native else None, foreground=p["fg"])
+    head = {"foreground": p["fg"]}
+    if not native:
+        head["background"] = p["head_bg"]
+    st.configure("Treeview.Heading", **head)
     st.configure("Status.TLabel", padding=(6, 2))
     st.configure("Muted.TLabel", foreground=p["muted"])
     st.configure("Title.TLabel", font=(base.cget("family"), base.cget("size") + 3, "bold"))
