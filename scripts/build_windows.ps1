@@ -34,7 +34,9 @@ if (-not (Test-Path $iscc)) {
   $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
 }
 if (-not (Test-Path $iscc)) { Write-Warning "Inno Setup introuvable: installateur non construit"; exit 0 }
-& $iscc "/DAppVersion=$ver" "/DAppVersionNumeric=$num" "/DSourceDir=dist\DNET_Tool" "/DStandardDir=dist\standard" installer\DNET_Tool.iss
+$srcDir = (Resolve-Path "dist\DNET_Tool").Path
+$stdDir = (Resolve-Path "dist\standard").Path
+& $iscc "/DAppVersion=$ver" "/DAppVersionNumeric=$num" "/DSourceDir=$srcDir" "/DStandardDir=$stdDir" installer\DNET_Tool.iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué" }
 
 Write-Host "=== Archive portable ==="

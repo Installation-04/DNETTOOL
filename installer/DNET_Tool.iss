@@ -1,5 +1,5 @@
 ﻿; Installateur de DNET Tool (Inno Setup 6). Compilé par le workflow de release et par la CI:
-;   iscc /DAppVersion=0.2.0-beta.1 /DAppVersionNumeric=0.2.0.0 /DSourceDir=dist\DNET_Tool /DStandardDir=dist\standard installer\DNET_Tool.iss
+;   iscc /DAppVersion=0.2.0-beta.1 /DAppVersionNumeric=0.2.0.0 /DSourceDir=C:\chemin\dist\DNET_Tool /DStandardDir=C:\chemin\dist\standard installer\DNET_Tool.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
