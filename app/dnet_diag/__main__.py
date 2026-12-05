@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import APP_NAME, __version__, single_instance
+from . import APP_NAME, __version__, applog, single_instance
 from .codes import CodeBook
 from .config import Config, default_config_path, load_config
 from .demo import demo_config
@@ -32,6 +32,9 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     args = ap.parse_args(argv)
 
+    from .profiles import app_data_dir
+    applog.setup(None if args.demo else app_data_dir())      # journal en fichier (pas en démonstration)
+    applog.install_excepthooks()
     single_instance.acquire()                               # permet à l'installateur de détecter l'application ouverte
     book = CodeBook.load()
     store = None if args.demo else ProfileStore()          # sites mémorisés automatiquement

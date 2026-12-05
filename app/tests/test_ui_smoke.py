@@ -717,3 +717,79 @@ def test_no_system_dialogs_and_no_customtkinter_left():
         assert "messagebox" not in src and "simpledialog" not in src and "customtkinter" not in src, f.name
     reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8")
     assert "customtkinter" not in reqs
+
+
+# ============================================================ support et exports CSV
+def test_support_info_copied_without_client_name(real_app):
+    a = real_app
+    a.apply_client_settings("ClientSecret SA", "Usine X", "", "", plc_ip="10.9.8.7")
+    a.copy_support_info()
+    txt = a.clipboard_get()
+    assert "DNET Tool" in txt and "10.9.8.7" in txt
+    assert "ClientSecret" not in txt and "Usine X" not in txt
+
+
+def test_help_menu_has_support_entries(real_app):
+    a = real_app
+    labels = [a.menu_help.entrycget(i, "label") for i in range(a.menu_help.index("end") + 1)
+              if a.menu_help.type(i) == "command"]
+    assert "Copier les infos de support" in labels and "Ouvrir le dossier des journaux" in labels
+    assert "Mise à jour" not in a.menu_help.entrycget(a.UPDATE_MENU_INDEX, "label")      # l'index n'a pas bougé
+    assert a.menu_help.entrycget(a.UPDATE_MENU_INDEX, "label").startswith("Rechercher")
+
+
+def test_export_all_csv_from_menu(real_app, monkeypatch, tmp_path):
+    from tkinter import filedialog
+    a = real_app
+    a.connect()
+    _pump(a, 1.0)
+    out = tmp_path / "csv"
+    monkeypatch.setattr(filedialog, "askdirectory", lambda **k: str(out))
+    a.export_all()
+    names = sorted(p.name.split("_", 2)[2] for p in out.glob("*.csv"))
+    assert "journal.csv" in names and "statistiques.csv" in names and "compteurs.csv" in names
+
+
+def test_export_menu_entries_exist(real_app):
+    ex = real_app.menu_export if hasattr(real_app, "menu_export") else None
+    labels = []
+    for i in range(real_app.menu_file.index("end") + 1):
+        if real_app.menu_file.type(i) == "cascade":
+            sub = real_app.nametowidget(real_app.menu_file.entrycget(i, "menu"))
+            labels += [sub.entrycget(j, "label") for j in range(sub.index("end") + 1) if sub.type(j) == "command"]
+    assert "Statistiques par noeud (CSV)…" in labels and "Historique du site (CSV)…" in labels
+    assert "Tout exporter en CSV dans un dossier…" in labels
+
+
+def test_company_dialog_saves_branding_and_pdf_uses_it(real_app, monkeypatch, tmp_path):
+    from PIL import Image
+    from tkinter import filedialog
+    from dnet_diag.ui import app as app_mod
+    a = real_app
+    logo = tmp_path / "logo.png"
+    Image.new("RGB", (50, 25), (9, 9, 9)).save(logo)
+    orig = app_mod.CompanyDialog
+
+    class Auto(orig):                      # remplit le dialogue puis valide, comme le ferait l'utilisateur
+        def __init__(self, parent, *args):
+            super().__init__(parent, *args)
+            self.name.insert(0, "Automatisation Tremblay")
+            self.contact.insert("1.0", "514-555-0100")
+            self.set_picked_logo(str(logo))
+            self.after(50, self._ok)
+    monkeypatch.setattr(app_mod, "CompanyDialog", Auto)
+    a.edit_company()
+    b = a.prefs_ref.branding()
+    assert b["name"] == "Automatisation Tremblay" and b["contact"] == "514-555-0100" and b["logo"].endswith("logo.png")
+    a.connect()
+    _pump(a, 1.0)
+    out = tmp_path / "r.pdf"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **k: str(out))
+    a.export_pdf()
+    assert out.read_bytes().startswith(b"%PDF")
+
+
+def test_company_menu_entry_exists(real_app):
+    labels = [real_app.menu_options.entrycget(i, "label") for i in range(real_app.menu_options.index("end") + 1)
+              if real_app.menu_options.type(i) == "command"]
+    assert "Mon entreprise (rapports PDF)…" in labels

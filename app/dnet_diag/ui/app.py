@@ -13,7 +13,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 from typing import Optional
 
-from .. import APP_NAME, REPO_URL, __version__, power, updater
+from .. import APP_NAME, REPO_URL, __version__, applog, power, updater
 from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, detected_nodes,
                         diagnose, event_to_dict, make_snapshot, network_map, node_stats)
 from ..codes import CodeBook
@@ -21,14 +21,15 @@ from ..config import (Config, format_node_entries, format_scan_list, load_config
                       parse_scan_list, save_config)
 from ..decoders import ETAT_LABELS, format_dt, format_duration
 from ..demo import DemoSource
-from ..export import counters_csv, journal_csv, pdf_report, session_csv, summary_text
+from ..export import (counters_csv, export_all_csv, history_csv, journal_csv, pdf_report, session_csv,
+                      stats_csv, summary_text)
 from ..models import STATUS_BITS, Snapshot
 from ..plc_client import PLCSource, Poller
 from ..prefs import Preferences
 from ..profiles import NO_NAME, ProfileStore, app_data_dir, site_label
 from ..resources import asset_path
 from ..view import ViewModel, build_view
-from .dialogs import ask_string, ask_yes_no, show_info
+from .dialogs import CompanyDialog, ask_string, ask_yes_no, show_info
 from .theme import apply_theme, configure_row_tags
 from .widgets import ReadOnlyText, make_tree, sync_tree
 
@@ -148,6 +149,10 @@ class App(tk.Tk):
         ex.add_command(label="Journal des fautes (CSV)…", command=self.export_journal)
         ex.add_command(label="Compteurs (CSV)…", command=self.export_counters)
         ex.add_command(label="Événements de la session (CSV)…", command=self.export_session)
+        ex.add_command(label="Statistiques par noeud (CSV)…", command=self.export_stats)
+        ex.add_command(label="Historique du site (CSV)…", command=self.export_history)
+        ex.add_separator()
+        ex.add_command(label="Tout exporter en CSV dans un dossier…", command=self.export_all)
         f.add_command(label="Rapport PDF…", accelerator="Ctrl+P", command=self.export_pdf)
         f.add_separator()
         f.add_command(label="Sauvegarder tous les sites…", command=self.backup_all)
@@ -206,6 +211,7 @@ class App(tk.Tk):
         o.add_checkbutton(label="Inclure les préversions", variable=self.var_prereleases,
                           command=self._on_option_prereleases)
         o.add_separator()
+        o.add_command(label="Mon entreprise (rapports PDF)…", command=self.edit_company)
         o.add_command(label="Réglages du site…", command=self.open_client_dialog)
 
         a = self.menu_help = tk.Menu(m, tearoff=0)
@@ -215,6 +221,9 @@ class App(tk.Tk):
         a.add_command(label="Signaler un problème", command=lambda: webbrowser.open(f"{REPO_URL}/issues"))
         a.add_separator()
         a.add_command(label="Rechercher les mises à jour…", command=self.check_updates_dialog)
+        a.add_separator()
+        a.add_command(label="Copier les infos de support", command=self.copy_support_info)
+        a.add_command(label="Ouvrir le dossier des journaux", command=self.open_logs_folder)
         a.add_separator()
         a.add_command(label=f"À propos de {APP_NAME}…", accelerator="F1", command=self.show_about)
 
@@ -1004,6 +1013,28 @@ class App(tk.Tk):
     def _on_option_updates(self):
         self.prefs.set("check_updates", bool(self.var_check_updates.get()))
 
+    def edit_company(self):
+        """Nom, coordonnées et logo de l'entreprise pour l'en-tête des rapports PDF (valable pour tous les sites)."""
+        b = self.prefs.branding()
+        dlg = CompanyDialog(self, b["name"], b["contact"], b["logo"])
+        self.wait_window(dlg)
+        r = dlg.result
+        if not r:
+            return
+        self.prefs.set("company_name", r["name"])
+        self.prefs.set("company_contact", r["contact"])
+        if r["logo_changed"]:
+            try:
+                if r["logo"]:
+                    self.prefs.set_logo(r["logo"])
+                else:
+                    self.prefs.clear_logo()
+            except ValueError as e:
+                self._toast(f"Logo non retenu: {e}", "err", 9000)
+                return
+        applog.info("Informations de l'entreprise mises à jour")
+        self._toast("Informations de l'entreprise enregistrées (rapports PDF).", "ok")
+
     def _on_option_prereleases(self):
         self.prefs.set("include_prereleases", bool(self.var_prereleases.get()))
 
@@ -1037,6 +1068,8 @@ class App(tk.Tk):
         self.queue = queue.Queue()      # file neuve: pas de messages d'une ancienne connexion
         self.poller = Poller(src, self.cfg.poll_ms, self.queue)
         self.poller.start()
+        applog.info("Connexion démarrée (%s)", "série " + self.cfg.serial_port if self.cfg.is_serial
+                    else f"EtherNet/IP {self.cfg.plc_ip}")
         if self.cfg.keep_awake:
             power.keep_awake(True)                  # surveillance longue: le PC ne se met pas en veille
         self.btn_connect.configure(text="Déconnecter")
@@ -1047,6 +1080,7 @@ class App(tk.Tk):
         if self.poller is not None:
             self.poller.stop()
             self.poller = None
+            applog.info("Connexion fermée par l'utilisateur")
         self.ever_connected = False
         self.btn_connect.configure(text="Connecter")
         self.vm = None
@@ -1079,6 +1113,7 @@ class App(tk.Tk):
                 if msg[0] == "snapshot":
                     latest = msg[1]
                 elif msg[0] == "write":
+                    applog.info("Écriture %s: %s", "réussie" if msg[1] else "ÉCHEC", msg[2])
                     self._toast(msg[2], "ok" if msg[1] else "err", 8000)
         except queue.Empty:
             pass
@@ -1087,7 +1122,19 @@ class App(tk.Tk):
         self._drain_updates()
         self.after(150, self._drain)
 
+    def _log_connection_state(self, snap: Snapshot):
+        key = "ok" if snap.connected else f"err:{snap.error}"
+        if key == getattr(self, "_last_conn_key", None):
+            return
+        self._last_conn_key = key
+        if snap.connected:
+            applog.info("Automate joint (%s ms, standard %s)",
+                        "?" if snap.latency_ms is None else f"{snap.latency_ms:.0f}", snap.std_version)
+        else:
+            applog.warning("Automate non joignable: %s", snap.error or "raison inconnue")
+
     def _on_snapshot(self, snap: Snapshot):
+        self._log_connection_state(snap)
         if snap.connected:
             self.ever_connected = True
             self.vm = build_view(snap, self.cfg, self.book)
@@ -1102,6 +1149,9 @@ class App(tk.Tk):
         if new and self.store is not None and self.site_id:
             self.store.append_session(self.site_id, [event_to_dict(e) for e in new])
         appeared = [e for e in new if e.kind == "apparition"]
+        for e in new:
+            if e.kind in ("apparition", "retour", "scanner"):
+                applog.info("Noeud %s: %s", e.node, e.text)
         if appeared:
             nodes = ", ".join(str(e.node) for e in appeared)
             self._toast(f"⚠ Nouvelle faute: noeud {nodes}", "err", 10000)
@@ -1605,6 +1655,15 @@ class App(tk.Tk):
         color = {"ok": p["ok"], "err": p["fault"], "warn": p["warn"]}.get(level, p["fg"])
         self.lbl_msg.configure(text=text, foreground=color)
 
+    def report_callback_exception(self, exc, val, tb):
+        """Erreur dans un rappel Tk: au journal (et sur stderr), sans fermer l'application."""
+        applog.get_logger().error("Exception dans l'interface", exc_info=(exc, val, tb))
+        try:
+            self._toast(f"Erreur interne: {exc.__name__}: {val} (voir Aide ▸ Copier les infos de support)", "err", 12000)
+        except Exception:
+            pass
+        super().report_callback_exception(exc, val, tb)
+
     def _toast(self, text, level="info", ms=5000):
         self._set_msg(text, level)
         if self._toast_job is not None:
@@ -1645,6 +1704,83 @@ class App(tk.Tk):
             n = session_csv(path, self.tracker.events)
             self._toast(f"Session exportée ({n} événements): {path}", "ok")
 
+    def export_stats(self):
+        if not self._need_data():
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".csv", initialfile=self._default_name("statistiques", "csv"),
+                                            filetypes=[("CSV", "*.csv")])
+        if path:
+            n = stats_csv(path, self.vm)
+            applog.info("Export CSV statistiques (%d noeuds)", n)
+            self._toast(f"Statistiques exportées ({n} noeuds): {path}", "ok")
+
+    def export_history(self):
+        if self.store is None or not self.site_id:
+            self._toast("L'historique n'est disponible que pour un site enregistré.", "warn")
+            return
+        notes, visits = self.store.interventions(self.site_id), self.store.snapshots(self.site_id)
+        if not notes and not visits:
+            self._toast("L'historique de ce site est vide.", "warn")
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".csv", initialfile=self._default_name("historique", "csv"),
+                                            filetypes=[("CSV", "*.csv")])
+        if path:
+            n = history_csv(path, notes, visits)
+            applog.info("Export CSV historique (%d lignes)", n)
+            self._toast(f"Historique exporté ({n} lignes): {path}", "ok")
+
+    def export_all(self):
+        """Tous les CSV disponibles dans un dossier choisi (un fichier par sujet, ouvrables dans Excel)."""
+        notes = self.store.interventions(self.site_id) if self.store is not None and self.site_id else []
+        visits = self.store.snapshots(self.site_id) if self.store is not None and self.site_id else []
+        have_vm = self.vm is not None and (self.vm.snap.connected or self.vm.stale)
+        if not (have_vm or self.tracker.events or notes or visits):
+            self._toast("Rien à exporter: connecter l'automate ou ajouter de l'historique.", "warn")
+            return
+        folder = filedialog.askdirectory(title="Dossier où créer les fichiers CSV")
+        if not folder:
+            return
+        try:
+            made = export_all_csv(folder, self.vm if have_vm else None, self.tracker.events, notes, visits,
+                                  prefix=f"{datetime.now():%Y%m%d_%H%M}_")
+        except OSError as e:
+            applog.error("Export CSV complet impossible: %s", e)
+            self._toast(f"Export impossible: {e}", "err")
+            return
+        applog.info("Export CSV complet: %d fichiers", len(made))
+        self._toast(f"{len(made)} fichiers CSV créés dans {folder}", "ok", 9000)
+
+    def copy_support_info(self):
+        text = applog.support_info(self._support_state())
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        applog.info("Infos de support copiées")
+        self._toast("Infos de support copiées: colle-les dans un courriel ou un billet.", "ok", 7000)
+
+    def _support_state(self) -> dict:
+        """État technique pour le support: aucun nom de client, de site ni note."""
+        c = self.cfg
+        st = {
+            "Mode": "démonstration" if self.demo else "réel",
+            "Installation": "installée" if updater.is_installed_copy() else "portable ou sources",
+            "Liaison": f"série {c.serial_port} {c.baud} bauds" if c.is_serial else f"EtherNet/IP {c.plc_ip}, slot {'-' if c.cpu_slot is None else c.cpu_slot}",
+            "Scanner": c.scanner, "Intervalle de lecture (ms)": c.poll_ms,
+            "Connexion": "ouverte" if self.poller is not None else "fermée",
+        }
+        snap = self.vm.snap if self.vm else None
+        if snap is not None:
+            st["Dernier cycle"] = "OK" if snap.connected else f"erreur: {snap.error or 'inconnue'}"
+            st["Standard automate"] = snap.std_version if snap.std_version is not None else "non détecté"
+        return st
+
+    def open_logs_folder(self):
+        folder = applog.log_path().parent if applog.log_path() else None
+        if folder is None:
+            self._toast("Aucun journal en mode démonstration.", "warn")
+            return
+        from .updates import open_folder
+        open_folder(folder)
+
     def export_counters(self):
         if not self._need_data():
             return
@@ -1661,7 +1797,8 @@ class App(tk.Tk):
                                             filetypes=[("PDF", "*.pdf")])
         if path:
             try:
-                pdf_report(path, self.vm, self.store.interventions(self.site_id) if self._history_enabled() else None)
+                pdf_report(path, self.vm, self.store.interventions(self.site_id) if self._history_enabled() else None,
+                           branding=self.prefs.branding(), last_visit=self._last_visit)
                 self._toast(f"Rapport PDF créé: {path}", "ok")
             except Exception as e:
                 self._toast(f"Échec du PDF: {type(e).__name__}: {e}", "err")
@@ -1737,6 +1874,8 @@ class App(tk.Tk):
 
     def _on_update_result(self, res: "updater.UpdateResult", silent: bool):
         self.update_result = res
+        applog.info("Vérification des mises à jour: %s%s", res.status,
+                    f" ({res.release.tag})" if res.release is not None else "")
         if res.status != "erreur":
             self.prefs.mark_update_checked()
         if res.status == "nouvelle_version" and res.release is not None:

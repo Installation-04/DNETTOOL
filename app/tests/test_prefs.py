@@ -54,3 +54,30 @@ def test_old_data_folder_is_adopted(tmp_path, monkeypatch):
     assert ProfileStore().children(None)[0]["name"] == "Ancien client"
     (new / "profils.json").write_text("{}", encoding="utf-8")        # les données nouvelles ne sont plus écrasées
     assert app_data_dir() == new and (new / "profils.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_branding_logo_is_copied_and_cleared(tmp_path):
+    from PIL import Image
+    src = tmp_path / "mon logo.PNG"
+    Image.new("RGB", (40, 20), (1, 2, 3)).save(src)
+    p = Preferences(tmp_path / "prefs")
+    dest = p.set_logo(src)
+    assert dest.startswith(str(tmp_path / "prefs")) and p.branding()["logo"] == dest
+    assert Preferences(tmp_path / "prefs").branding()["logo"] == dest          # mémorisé
+    src.unlink()
+    assert p.branding()["logo"] == dest                                        # la copie reste utilisable
+    p.clear_logo()
+    assert p.branding()["logo"] == ""
+
+
+@pytest.mark.parametrize("name,content,msg", [("x.gif", b"GIF89a", "PNG ou JPEG"), ("x.png", b"pas une image", "lire"),
+                                              ("x.png", b"0" * (2 * 1024 * 1024 + 1), "trop gros")])
+def test_branding_logo_rejected(tmp_path, name, content, msg):
+    f = tmp_path / name
+    f.write_bytes(content)
+    with pytest.raises(ValueError, match=msg):
+        Preferences(tmp_path / "prefs").set_logo(f)
+
+
+def test_branding_defaults_empty():
+    assert Preferences(persist=False).branding() == {"name": "", "contact": "", "logo": ""}

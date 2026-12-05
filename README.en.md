@@ -48,6 +48,8 @@ To try it without a controller: `DNET_Tool.exe --demo`.
 
 **No installation:** `DNET_Tool_Portable_v….zip` — unzip it anywhere (a USB stick works) and run `DNET_Tool.exe`.
 
+**Easy support.** The app keeps a technical log (connection, errors, updates, counter resets) in your data folder. **Help ▸ Copy support info** puts the version, Windows, the technical configuration and the last log lines on the clipboard, with no client name or notes, ready to paste in an email or an issue.
+
 **Built-in updates.** **Help ▸ Check for updates…** reads the latest release published on GitHub, shows what's new, downloads the installer, **verifies its SHA-256 checksum**, then closes the app, installs and relaunches it. Your sites, settings and histories are kept. A quiet check also runs at startup, once a day (switchable in **Options**).
 
 **Uninstall:** *Apps & features → DNET Tool* (or the Start menu shortcut). The wizard asks whether to also delete your sites and histories; by default they are kept.
@@ -85,12 +87,12 @@ DNET Tool behaves like a classic Windows application: menu bar, toolbar, site pa
 
 | Menu | What's in it |
 | --- | --- |
-| **Fichier** (File) | New site or folder, import / export a site's settings, CSV exports, PDF report, back up all sites / restore, quit |
+| **Fichier** (File) | New site or folder, import / export a site's settings, CSV exports (journal, counters, statistics, session, history, or **everything at once into a folder**), PDF report, back up all sites / restore, quit |
 | **Édition** (Edit) | Copy the summary, add an intervention note, save a visit, rename / move / delete, search a site, **Site settings…** |
 | **Affichage** (View) | Site panel, dark theme, tab selection (`Ctrl+1` to `Ctrl+9`), clear the session |
 | **Connexion** (Connection) | Connect / Disconnect (`F5`), reset the counters, connection settings |
-| **Options** | Sound alert, keep the PC awake, allow the counters reset, **updates at startup**, prereleases |
-| **Aide** (Help) | PLC standard installation guide, release notes, report a problem, **Check for updates…**, **About** |
+| **Options** | **My company (logo and contact details for PDF reports)**, sound alert, keep the PC awake, allow the counters reset, **updates at startup**, prereleases |
+| **Aide** (Help) | PLC standard installation guide, release notes, report a problem, **Check for updates…**, **Copy support info**, logs folder, **About** |
 
 ## What you can do
 
@@ -108,7 +110,7 @@ DNET Tool behaves like a classic Windows application: menu bar, toolbar, site pa
 | **Trust the times** | If the PLC clock was never set (times like 1998-01-01), the tool says so instead of showing a 29-year fault, and warns when it differs from your laptop's. |
 | **Understand the scanner** | Every `StatusRegister` bit explained; `DnetPowerDetect` is shown as read, marked *to be validated*. |
 | **Look up any code** | Searchable dictionary of the DeviceNet status codes 65–99 with cause and action; unknown codes point to the 1769-UM009 manual. |
-| **Write the report** | CSV of the journal, counters and session, PDF report, and **Copy summary** for your intervention report. |
+| **Write the report** | CSV of the journal, counters, statistics, session and history (or **all in one go**, opens in Excel), PDF report, and **Copy summary** for your intervention report. |
 | **Reset the counters** | Available by default and always confirmed on screen. It is the only thing the tool ever writes (`DNET_ResetCmd`); it can be switched off per site to keep the tool strictly read-only. |
 | **Work anywhere** | EtherNet/IP (CompactLogix: IP only; ControlLogix: IP and slot) or serial DF1 over RS-232 / a USB-serial adapter. Reads run in the background with automatic reconnection. |
 

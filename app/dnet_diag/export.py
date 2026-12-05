@@ -1,4 +1,4 @@
-"""Exports: CSV (journal, compteurs), résumé texte et rapport PDF."""
+"""Exports: CSV (journal, compteurs, statistiques, session, historique), résumé texte et rapport PDF."""
 from __future__ import annotations
 
 import csv
@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional
 from xml.sax.saxutils import escape
 
-from .analysis import LEVEL_ORDER, diagnose
+from .analysis import LEVEL_ORDER, delta_since, diagnose, node_stats
 from .decoders import ETAT_LABELS, format_dt, format_duration
 from .models import NODE_COUNT
 from .view import ViewModel
@@ -61,6 +61,67 @@ def session_csv(path, events) -> int:
             w.writerow([e.when.strftime("%Y-%m-%d %H:%M:%S"), e.source, "" if e.node is None else e.node,
                         e.name, e.kind, e.text])
     return len(events)
+
+
+def stats_csv(path, vm: ViewModel) -> int:
+    """Une ligne par noeud ayant des fautes (mêmes chiffres que l'onglet Statistiques)."""
+    rows = node_stats(vm)
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = _writer(f)
+        w.writerow(["Noeud", "Nom", "Compteur de fautes", "Fautes au journal", "Fautes terminées",
+                    "Durée moyenne (s)", "Durée totale (s)", "Dernière apparition"])
+        for r in rows:
+            w.writerow([r.mac, r.nom, "" if r.count is None else r.count, r.events, r.closed,
+                        "" if r.avg is None else int(r.avg.total_seconds()),
+                        "" if r.total is None else int(r.total.total_seconds()),
+                        format_dt(r.last_on).replace("—", "") if r.last_on else ""])
+    return len(rows)
+
+
+def history_csv(path, interventions: list, snapshots: list) -> int:
+    """Notes d'intervention et visites enregistrées d'un site, de la plus ancienne à la plus récente."""
+    rows = [(i.get("when", ""), "Note", i.get("text", ""), "", "") for i in interventions]
+    for s in snapshots:
+        total = sum(int(v) for v in s.get("counts", {}).values())
+        nodes = ", ".join(str(x.get("mac")) for x in s.get("faulted", []))
+        rows.append((s.get("when", ""), "Visite",
+                     s.get("note", "") or ("Réseau OK" if not s.get("faulted") and not s.get("any_fault")
+                                           else "Défaut DeviceNet"),
+                     f"scanner {s.get('scanner', '?')}; {total} faute(s) comptée(s)", nodes))
+    rows.sort(key=lambda r: r[0])
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = _writer(f)
+        w.writerow(["Date", "Type", "Texte", "Détails", "Noeuds en défaut"])
+        for r in rows:
+            w.writerow(r)
+    return len(rows)
+
+
+def export_all_csv(folder, vm: Optional[ViewModel], session_events=None,
+                   interventions: Optional[list] = None, snapshots: Optional[list] = None,
+                   prefix: str = "") -> list:
+    """Écrit tous les CSV disponibles dans folder; retourne la liste des fichiers créés."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    made = []
+
+    def target(name):
+        return folder / f"{prefix}{name}.csv"
+
+    if vm is not None:
+        for name, fn in (("journal", journal_csv), ("compteurs", counters_csv), ("statistiques", stats_csv)):
+            p = target(name)
+            fn(p, vm)
+            made.append(p)
+    if session_events:
+        p = target("session")
+        session_csv(p, session_events)
+        made.append(p)
+    if interventions or snapshots:
+        p = target("historique")
+        history_csv(p, interventions or [], snapshots or [])
+        made.append(p)
+    return made
 
 
 # ------------------------------------------------------------------------- résumé
@@ -118,7 +179,9 @@ def _p(text) -> str:
     return escape(s)
 
 
-def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
+def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None, branding: Optional[dict] = None,
+               last_visit: Optional[dict] = None):
+    """branding: {name, contact, logo} (en-tête et pied de page); last_visit: visite enregistrée pour la comparaison."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -132,7 +195,13 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
     doc = SimpleDocTemplate(str(path), pagesize=letter, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm,
                             title="Rapport de diagnostic DeviceNet", author="DNET Tool")
-    el = [Paragraph("Rapport de diagnostic DeviceNet", ss["Title"])]
+    branding = branding or {}
+    company = (branding.get("name") or "").strip()
+    el = []
+    head = _branding_header(branding, ss, body, small, mm, colors)
+    if head is not None:
+        el += [head, Spacer(1, 6)]
+    el.append(Paragraph("Rapport de diagnostic DeviceNet", ss["Title"]))
 
     info = [["Client", vm.cfg.client or "-"], ["Site", vm.cfg.site or "-"],
             ["Date du rapport", datetime.now().strftime("%Y-%m-%d %H:%M")],
@@ -146,9 +215,12 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
                            ("BACKGROUND", (0, 0), (0, -1), colors.whitesmoke)]))
     el += [t, Spacer(1, 6)]
 
+    def build():
+        doc.build(el, onFirstPage=_footer(company), onLaterPages=_footer(company))
+
     if not vm.snap.connected:
         el.append(Paragraph("Automate non connecté: aucune donnée disponible.", body))
-        doc.build(el)
+        build()
         return
     fault = bool(vm.any_fault) or bool(vm.faulted)
     col = "#b00020" if fault else "#1b7f3b"
@@ -200,6 +272,9 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
             el.append(Paragraph(f"<b>{_p(e['when'][:16])}</b> - {_p(e['text'])}", small))
             el.append(Spacer(1, 2))
 
+    if last_visit:
+        el += _since_visit(vm, last_visit, h2, body, small, table, mm)
+
     el.append(Paragraph("Journal des fautes (du plus récent au plus ancien)", h2))
     if vm.events:
         data = [[e.node, vm.cfg.node_name(e.node), e.code, format_dt(e.time_on),
@@ -210,4 +285,75 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None):
                         [14 * mm, 50 * mm, 14 * mm, 38 * mm, 38 * mm, 22 * mm], bad))
     else:
         el.append(Paragraph("Journal vide.", body))
-    doc.build(el)
+    build()
+
+
+
+def _footer(company: str):
+    """Pied de page: « Préparé par <entreprise> » et numéro de page."""
+    def draw(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillGray(0.4)
+        left = f"Préparé par {company}" if company else "DNET Tool"
+        canvas.drawString(doc.leftMargin, 8 * 2.835, left)
+        canvas.drawRightString(doc.pagesize[0] - doc.rightMargin, 8 * 2.835, f"Page {doc.page}")
+        canvas.restoreState()
+    return draw
+
+
+def _branding_header(branding: dict, ss, body, small, mm, colors):
+    """Logo + nom + coordonnées de l'entreprise en haut de la première page (None si rien n'est configuré)."""
+    from reportlab.platypus import Image, Paragraph, Table, TableStyle
+    name = (branding.get("name") or "").strip()
+    contact = (branding.get("contact") or "").strip()
+    logo_path = branding.get("logo") or ""
+    cells = []
+    if logo_path and Path(logo_path).is_file():
+        try:
+            from reportlab.lib.utils import ImageReader
+            iw, ih = ImageReader(str(logo_path)).getSize()
+            h = 16 * mm
+            w = min(h * iw / ih, 45 * mm)
+            cells.append(Image(str(logo_path), width=w, height=w * ih / iw))
+        except Exception:
+            pass                                       # logo illisible: le rapport se fait quand même
+    text = []
+    if name:
+        text.append(Paragraph(f"<b>{_p(name)}</b>", body))
+    for line in contact.splitlines():
+        if line.strip():
+            text.append(Paragraph(_p(line.strip()), small))
+    if text:
+        cells.append(text)
+    if not cells:
+        return None
+    t = Table([cells], colWidths=[None] * len(cells))
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                           ("RIGHTPADDING", (0, 0), (-1, -1), 10), ("LINEBELOW", (0, 0), (-1, -1), 0.5, colors.lightgrey)]))
+    t.hAlign = "LEFT"
+    return t
+
+
+def _since_visit(vm: ViewModel, visit: dict, h2, body, small, table, mm) -> list:
+    """Section « Depuis la dernière visite »: noeuds en défaut avant/maintenant et fautes ajoutées par noeud."""
+    from reportlab.platypus import Paragraph, Spacer
+    el = [Paragraph(f"Depuis la dernière visite ({_p(str(visit.get('when', ''))[:16])})", h2)]
+    before = {int(x.get("mac")) for x in visit.get("faulted", []) if x.get("mac") is not None}
+    now = {r.mac for r in vm.faulted}
+    fixed, new, still = sorted(before - now), sorted(now - before), sorted(before & now)
+
+    def nodes(lst):
+        return ", ".join(f"{m} ({vm.cfg.node_name(m)})" for m in lst) if lst else "aucun"
+    el.append(Paragraph(f"<b>Avant:</b> {len(before)} noeud(s) en défaut ({_p(nodes(sorted(before)))})", small))
+    el.append(Paragraph(f"<b>Maintenant:</b> {len(now)} noeud(s) en défaut ({_p(nodes(sorted(now)))})", small))
+    el.append(Paragraph(f"<b>Rétablis:</b> {_p(nodes(fixed))} — <b>Nouveaux:</b> {_p(nodes(new))} — "
+                        f"<b>Toujours en défaut:</b> {_p(nodes(still))}", small))
+    delta = delta_since(vm, visit)
+    if delta:
+        data = [[m, vm.cfg.node_name(m), f"{d:+d}"] for m, d in sorted(delta.items(), key=lambda kv: -abs(kv[1]))]
+        el += [Spacer(1, 4), table(["Noeud", "Nom", "Fautes comptées depuis"], data, [14 * mm, 70 * mm, 50 * mm])]
+    else:
+        el.append(Paragraph("Aucune variation des compteurs de fautes depuis cette visite.", small))
+    return el
+

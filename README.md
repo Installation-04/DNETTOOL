@@ -48,6 +48,8 @@ Pour essayer sans automate : raccourci *DNET Tool* avec l’option `--demo`, ou 
 
 **Sans installation :** `DNET_Tool_Portable_v….zip` — décompresse-le n’importe où (clé USB comprise) et lance `DNET_Tool.exe`.
 
+**Support facile.** L’application tient un journal technique (connexion, erreurs, mises à jour, remises à zéro) dans ton dossier de données. **Aide ▸ Copier les infos de support** met dans le presse-papiers la version, Windows, la configuration technique et les dernières lignes du journal, sans nom de client ni notes, prêt à coller dans un courriel ou un billet.
+
 **Mises à jour intégrées.** Le menu **Aide ▸ Rechercher les mises à jour…** lit la dernière version publiée sur GitHub, affiche les nouveautés, télécharge l’installateur, **vérifie sa somme SHA-256**, puis ferme l’application, installe et la relance. Tes sites, réglages et historiques sont conservés. Une vérification discrète se fait aussi au démarrage, une fois par jour (désactivable dans **Options**).
 
 **Désinstaller :** *Applications et fonctionnalités → DNET Tool* (ou le raccourci du menu Démarrer). L’assistant demande s’il faut aussi supprimer tes sites et historiques ; par défaut, ils sont gardés.
@@ -85,12 +87,12 @@ DNET Tool se comporte comme une application Windows classique : barre de menus, 
 
 | Menu | Ce qu’on y trouve |
 | --- | --- |
-| **Fichier** | Nouveau site ou dossier, importer / exporter les réglages d’un site, exports CSV, rapport PDF, sauvegarder tous les sites / restaurer, quitter |
+| **Fichier** | Nouveau site ou dossier, importer / exporter les réglages d’un site, exports CSV (journal, compteurs, statistiques, session, historique, **tout d’un coup dans un dossier**), rapport PDF, sauvegarder tous les sites / restaurer, quitter |
 | **Édition** | Copier le résumé, ajouter une note d’intervention, enregistrer une visite, renommer / déplacer / supprimer, rechercher un site, **Réglages du site…** |
 | **Affichage** | Panneau des sites, thème sombre, choix de l’onglet (`Ctrl+1` à `Ctrl+9`), vider la session |
 | **Connexion** | Connecter / Déconnecter (`F5`), remise à zéro des compteurs, réglages de connexion |
-| **Options** | Alerte sonore, empêcher la veille du PC, autoriser la remise à zéro, **mises à jour au démarrage**, préversions |
-| **Aide** | Guide d’installation du standard, notes de version, signaler un problème, **Rechercher les mises à jour…**, **À propos** |
+| **Options** | **Mon entreprise (logo et coordonnées des rapports PDF)**, alerte sonore, empêcher la veille du PC, autoriser la remise à zéro, **mises à jour au démarrage**, préversions |
+| **Aide** | Guide d’installation du standard, notes de version, signaler un problème, **Rechercher les mises à jour…**, **Copier les infos de support**, dossier des journaux, **À propos** |
 
 ## Ce que tu peux faire
 
@@ -108,7 +110,7 @@ DNET Tool se comporte comme une application Windows classique : barre de menus, 
 | **Se fier aux heures** | Si l’horloge de l’automate n’a jamais été réglée (heures comme 1998-01-01), l’outil le dit au lieu d’afficher une faute de 29 ans, et avertit quand elle diffère de celle du portable. |
 | **Comprendre le scanner** | Chaque bit de `StatusRegister` expliqué; `DnetPowerDetect` s’affiche tel que lu, avec la mention *à valider*. |
 | **Chercher un code** | Dictionnaire des codes d’état DeviceNet 65 à 99 avec cause et action; un code inconnu renvoie au manuel 1769-UM009. |
-| **Rédiger le rapport** | CSV du journal, des compteurs et de la session, rapport PDF, et **Copier le résumé** pour ton rapport d’intervention. |
+| **Rédiger le rapport** | CSV du journal, des compteurs, des statistiques, de la session et de l’historique (ou **tout en un seul geste**, ouvrable dans Excel), rapport PDF, et **Copier le résumé** pour ton rapport d’intervention. |
 | **Remettre les compteurs à zéro** | Disponible par défaut, toujours confirmé à l’écran. C’est la seule écriture de l’outil (`DNET_ResetCmd`); désactivable par site pour garder l’outil strictement en lecture seule. |
 | **Travailler partout** | EtherNet/IP (CompactLogix : IP seule; ControlLogix : IP et slot) ou DF1 série par RS-232 / adaptateur USB-série. La lecture se fait en arrière-plan, avec reconnexion automatique. |
 
