@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.2] - 2026-12-05
+
 - **Journal de support**: l'application écrit un journal technique (`journaux\dnet_tool.log` dans le dossier de données, 3 x 512 Ko): connexion, perte de l'automate, fautes qui apparaissent ou reviennent, remises à zéro, mises à jour, exports et erreurs internes. **Aide ▸ Copier les infos de support** copie la version, Windows, la configuration technique et les dernières lignes du journal (sans nom de client, de site ni notes); **Aide ▸ Ouvrir le dossier des journaux**.
 - **Rapports PDF à ton image**: **Options ▸ Mon entreprise (rapports PDF)…** (nom, coordonnées, logo PNG ou JPEG de 2 Mo maximum) imprime l'en-tête et un pied de page « Préparé par … » avec numéro de page. Le rapport ajoute une section **Depuis la dernière visite** (avant / maintenant, noeuds rétablis, nouveaux ou toujours en défaut, fautes comptées en plus par noeud) quand une visite a été enregistrée pour le site.
 - **Exports CSV**: nouveaux **Statistiques par noeud**, **Historique du site** (notes et visites) et **Tout exporter en CSV dans un dossier** (un fichier par sujet, ouvrables dans Excel en français).
