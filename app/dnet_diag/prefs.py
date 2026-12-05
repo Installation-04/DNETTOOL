@@ -17,6 +17,9 @@ DEFAULTS = {
     "include_prereleases": True,      # tant qu'il n'y a que des préversions
     "last_update_check": "",
     "sidebar": True,                  # panneau Clients et sites visible
+    "company_name": "",               # « Mon entreprise »: en-tête et pied de page des rapports PDF
+    "company_contact": "",            # adresse, téléphone, courriel (texte libre, plusieurs lignes)
+    "company_logo": "",               # copie du logo dans le dossier de données (PNG ou JPEG)
 }
 
 
@@ -72,3 +75,50 @@ class Preferences:
 
     def mark_update_checked(self, now: Optional[datetime] = None):
         self.set("last_update_check", (now or datetime.now()).strftime("%Y-%m-%d %H:%M:%S"))
+
+    # ---- « Mon entreprise » (rapports PDF)
+    LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+    def branding(self) -> dict:
+        logo = self.get("company_logo")
+        return {"name": self.get("company_name"), "contact": self.get("company_contact"),
+                "logo": logo if logo and Path(logo).is_file() else ""}
+
+    def set_logo(self, source) -> str:
+        """Copie le logo (PNG ou JPEG, 2 Mo max) dans le dossier de données et le mémorise. Retourne le chemin.
+
+        Lève ValueError si le fichier n'est pas utilisable. Sans persistance (démo, tests) le chemin d'origine est gardé."""
+        import shutil
+        src = Path(source)
+        if src.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+            raise ValueError("Le logo doit être une image PNG ou JPEG.")
+        if not src.is_file():
+            raise ValueError("Fichier introuvable.")
+        if src.stat().st_size > self.LOGO_MAX_BYTES:
+            raise ValueError("Le logo est trop gros (2 Mo maximum).")
+        try:
+            from reportlab.lib.utils import ImageReader
+            ImageReader(str(src)).getSize()
+        except Exception:
+            raise ValueError("Impossible de lire cette image.")
+        dest = src
+        if self.persist:
+            folder = self.dir / "entreprise"
+            folder.mkdir(parents=True, exist_ok=True)
+            dest = folder / f"logo{src.suffix.lower()}"
+            for old in folder.glob("logo.*"):
+                if old != dest:
+                    old.unlink(missing_ok=True)
+            shutil.copyfile(src, dest)
+        self.set("company_logo", str(dest))
+        return str(dest)
+
+    def clear_logo(self):
+        old = self.get("company_logo")
+        if old and self.persist:
+            try:
+                Path(old).unlink(missing_ok=True)
+            except OSError:
+                pass
+        self.set("company_logo", "")
+

@@ -759,3 +759,37 @@ def test_export_menu_entries_exist(real_app):
             labels += [sub.entrycget(j, "label") for j in range(sub.index("end") + 1) if sub.type(j) == "command"]
     assert "Statistiques par noeud (CSV)…" in labels and "Historique du site (CSV)…" in labels
     assert "Tout exporter en CSV dans un dossier…" in labels
+
+
+def test_company_dialog_saves_branding_and_pdf_uses_it(real_app, monkeypatch, tmp_path):
+    from PIL import Image
+    from tkinter import filedialog
+    from dnet_diag.ui import app as app_mod
+    a = real_app
+    logo = tmp_path / "logo.png"
+    Image.new("RGB", (50, 25), (9, 9, 9)).save(logo)
+    orig = app_mod.CompanyDialog
+
+    class Auto(orig):                      # remplit le dialogue puis valide, comme le ferait l'utilisateur
+        def __init__(self, parent, *args):
+            super().__init__(parent, *args)
+            self.name.insert(0, "Automatisation Tremblay")
+            self.contact.insert("1.0", "514-555-0100")
+            self.set_picked_logo(str(logo))
+            self.after(50, self._ok)
+    monkeypatch.setattr(app_mod, "CompanyDialog", Auto)
+    a.edit_company()
+    b = a.prefs_ref.branding()
+    assert b["name"] == "Automatisation Tremblay" and b["contact"] == "514-555-0100" and b["logo"].endswith("logo.png")
+    a.connect()
+    _pump(a, 1.0)
+    out = tmp_path / "r.pdf"
+    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **k: str(out))
+    a.export_pdf()
+    assert out.read_bytes().startswith(b"%PDF")
+
+
+def test_company_menu_entry_exists(real_app):
+    labels = [real_app.menu_options.entrycget(i, "label") for i in range(real_app.menu_options.index("end") + 1)
+              if real_app.menu_options.type(i) == "command"]
+    assert "Mon entreprise (rapports PDF)…" in labels

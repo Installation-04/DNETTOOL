@@ -91,7 +91,7 @@ DNET Tool behaves like a classic Windows application: menu bar, toolbar, site pa
 | **Édition** (Edit) | Copy the summary, add an intervention note, save a visit, rename / move / delete, search a site, **Site settings…** |
 | **Affichage** (View) | Site panel, dark theme, tab selection (`Ctrl+1` to `Ctrl+9`), clear the session |
 | **Connexion** (Connection) | Connect / Disconnect (`F5`), reset the counters, connection settings |
-| **Options** | Sound alert, keep the PC awake, allow the counters reset, **updates at startup**, prereleases |
+| **Options** | **My company (logo and contact details for PDF reports)**, sound alert, keep the PC awake, allow the counters reset, **updates at startup**, prereleases |
 | **Aide** (Help) | PLC standard installation guide, release notes, report a problem, **Check for updates…**, **Copy support info**, logs folder, **About** |
 
 ## What you can do

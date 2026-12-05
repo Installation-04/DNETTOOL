@@ -119,3 +119,63 @@ def ask_string(parent, title: str, prompt: str, initial: str = "") -> Optional[s
 
 def show_info(parent, title: str, message: str):
     parent.wait_window(InfoDialog(parent, title, message))
+
+
+class CompanyDialog(_Base):
+    """« Mon entreprise »: nom, coordonnées et logo imprimés sur les rapports PDF. result = dict ou None."""
+    _cancel_value = None
+
+    def __init__(self, parent, name: str = "", contact: str = "", logo: str = ""):
+        super().__init__(parent, "Mon entreprise (rapports PDF)", width=520)
+        self.logo = logo
+        self.logo_changed = False
+        ttk.Label(self.body, text="Ces informations apparaissent en haut et en bas des rapports PDF.",
+                  wraplength=self._width - 40).pack(anchor="w")
+        ttk.Label(self.body, text="Nom de l'entreprise").pack(anchor="w", pady=(10, 0))
+        self.name = ttk.Entry(self.body)
+        self.name.pack(fill="x")
+        self.name.insert(0, name)
+        ttk.Label(self.body, text="Coordonnées (adresse, téléphone, courriel)").pack(anchor="w", pady=(8, 0))
+        self.contact = tk.Text(self.body, height=4, width=40, wrap="word", relief="solid", borderwidth=1)
+        self.contact.pack(fill="x")
+        self.contact.insert("1.0", contact)
+        row = ttk.Frame(self.body)
+        row.pack(fill="x", pady=(8, 0))
+        ttk.Label(row, text="Logo").pack(side="left")
+        self.lbl_logo = ttk.Label(row, text=self._logo_text(), foreground="#666666")
+        self.lbl_logo.pack(side="left", padx=8)
+        self.btn_clear = ttk.Button(row, text="Retirer", command=self._clear_logo)
+        self.btn_clear.pack(side="right")
+        self.btn_pick = ttk.Button(row, text="Choisir…", command=self._pick)
+        self.btn_pick.pack(side="right", padx=(0, 6))
+        self.error = ttk.Label(self.body, text="", foreground="#b00020", wraplength=self._width - 40)
+        self.error.pack(anchor="w", pady=(6, 0))
+        ttk.Button(self.buttons, text="Annuler", command=self._cancel).pack(side="right", padx=(6, 0))
+        self.btn_ok = ttk.Button(self.buttons, text="OK", command=self._ok)
+        self.btn_ok.pack(side="right")
+        self._finish(parent, focus=self.name)
+
+    def _logo_text(self):
+        from pathlib import Path
+        return Path(self.logo).name if self.logo else "(aucun)"
+
+    def _pick(self):
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=self, title="Choisir le logo",
+                                          filetypes=[("Images PNG ou JPEG", "*.png *.jpg *.jpeg")])
+        if path:
+            self.set_picked_logo(path)
+
+    def set_picked_logo(self, path: str):
+        self.logo, self.logo_changed = path, True
+        self.lbl_logo.configure(text=self._logo_text())
+
+    def _clear_logo(self):
+        self.logo, self.logo_changed = "", True
+        self.lbl_logo.configure(text=self._logo_text())
+
+    def _ok(self):
+        self.result = {"name": self.name.get().strip(), "contact": self.contact.get("1.0", "end").strip(),
+                       "logo": self.logo, "logo_changed": self.logo_changed}
+        self.destroy()
+

@@ -194,3 +194,46 @@ def test_power_is_a_noop_outside_windows(monkeypatch):
     from dnet_diag import power
     monkeypatch.setattr(sys, "platform", "linux")
     assert power.keep_awake(True) is False and power.keep_awake(False) is False
+
+
+# ------------------------------------------------------------- PDF: entreprise et comparaison
+def _png(path, size=(120, 60)):
+    from PIL import Image
+    Image.new("RGB", size, (20, 90, 160)).save(path)
+    return str(path)
+
+
+def test_pdf_with_branding_and_logo(tmp_path, demo_vm):
+    plain, branded = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    from dnet_diag.export import pdf_report
+    pdf_report(plain, demo_vm)
+    pdf_report(branded, demo_vm, branding={"name": "Automatisation Tremblay", "contact": "514-555-0100\ninfo@exemple.ca",
+                                           "logo": _png(tmp_path / "logo.png")})
+    assert branded.read_bytes().startswith(b"%PDF") and branded.stat().st_size > plain.stat().st_size
+
+
+def test_pdf_with_unreadable_logo_still_builds(tmp_path, demo_vm):
+    from dnet_diag.export import pdf_report
+    bad = tmp_path / "logo.png"
+    bad.write_bytes(b"pas une image")
+    pdf_report(tmp_path / "c.pdf", demo_vm, branding={"name": "X", "logo": str(bad)})
+    assert (tmp_path / "c.pdf").stat().st_size > 1000
+
+
+def test_pdf_since_last_visit_section(tmp_path, demo_vm):
+    from dnet_diag.analysis import make_snapshot
+    from dnet_diag.export import _since_visit, pdf_report
+    old = make_snapshot(demo_vm)
+    old["faulted"] = [{"mac": 5, "code": 78, "nom": "x"}]            # le 5 était en défaut avant, plus maintenant
+    old["counts"] = {"16": 2}                                        # le noeud 16 a maintenant 7 fautes: +5
+    pdf_report(tmp_path / "d.pdf", demo_vm, last_visit=old)
+    assert (tmp_path / "d.pdf").stat().st_size > 1000
+
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import mm
+    ss = getSampleStyleSheet()
+    items = _since_visit(demo_vm, old, ss["Heading2"], ss["BodyText"], ss["BodyText"], lambda h, d, w: ("table", h, d), mm)
+    text = " ".join(getattr(i, "text", "") for i in items)
+    assert "Rétablis" in text and "5 (" in text
+    assert any(isinstance(i, tuple) and ["Noeud", "Nom", "Fautes comptées depuis"] == i[1] and any(r[2] == "+5" for r in i[2])
+               for i in items)

@@ -29,7 +29,7 @@ from ..prefs import Preferences
 from ..profiles import NO_NAME, ProfileStore, app_data_dir, site_label
 from ..resources import asset_path
 from ..view import ViewModel, build_view
-from .dialogs import ask_string, ask_yes_no, show_info
+from .dialogs import CompanyDialog, ask_string, ask_yes_no, show_info
 from .theme import apply_theme, configure_row_tags
 from .widgets import ReadOnlyText, make_tree, sync_tree
 
@@ -211,6 +211,7 @@ class App(tk.Tk):
         o.add_checkbutton(label="Inclure les préversions", variable=self.var_prereleases,
                           command=self._on_option_prereleases)
         o.add_separator()
+        o.add_command(label="Mon entreprise (rapports PDF)…", command=self.edit_company)
         o.add_command(label="Réglages du site…", command=self.open_client_dialog)
 
         a = self.menu_help = tk.Menu(m, tearoff=0)
@@ -1012,6 +1013,28 @@ class App(tk.Tk):
     def _on_option_updates(self):
         self.prefs.set("check_updates", bool(self.var_check_updates.get()))
 
+    def edit_company(self):
+        """Nom, coordonnées et logo de l'entreprise pour l'en-tête des rapports PDF (valable pour tous les sites)."""
+        b = self.prefs.branding()
+        dlg = CompanyDialog(self, b["name"], b["contact"], b["logo"])
+        self.wait_window(dlg)
+        r = dlg.result
+        if not r:
+            return
+        self.prefs.set("company_name", r["name"])
+        self.prefs.set("company_contact", r["contact"])
+        if r["logo_changed"]:
+            try:
+                if r["logo"]:
+                    self.prefs.set_logo(r["logo"])
+                else:
+                    self.prefs.clear_logo()
+            except ValueError as e:
+                self._toast(f"Logo non retenu: {e}", "err", 9000)
+                return
+        applog.info("Informations de l'entreprise mises à jour")
+        self._toast("Informations de l'entreprise enregistrées (rapports PDF).", "ok")
+
     def _on_option_prereleases(self):
         self.prefs.set("include_prereleases", bool(self.var_prereleases.get()))
 
@@ -1774,7 +1797,8 @@ class App(tk.Tk):
                                             filetypes=[("PDF", "*.pdf")])
         if path:
             try:
-                pdf_report(path, self.vm, self.store.interventions(self.site_id) if self._history_enabled() else None)
+                pdf_report(path, self.vm, self.store.interventions(self.site_id) if self._history_enabled() else None,
+                           branding=self.prefs.branding(), last_visit=self._last_visit)
                 self._toast(f"Rapport PDF créé: {path}", "ok")
             except Exception as e:
                 self._toast(f"Échec du PDF: {type(e).__name__}: {e}", "err")

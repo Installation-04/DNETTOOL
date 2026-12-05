@@ -91,7 +91,7 @@ DNET Tool se comporte comme une application Windows classique : barre de menus, 
 | **Édition** | Copier le résumé, ajouter une note d’intervention, enregistrer une visite, renommer / déplacer / supprimer, rechercher un site, **Réglages du site…** |
 | **Affichage** | Panneau des sites, thème sombre, choix de l’onglet (`Ctrl+1` à `Ctrl+9`), vider la session |
 | **Connexion** | Connecter / Déconnecter (`F5`), remise à zéro des compteurs, réglages de connexion |
-| **Options** | Alerte sonore, empêcher la veille du PC, autoriser la remise à zéro, **mises à jour au démarrage**, préversions |
+| **Options** | **Mon entreprise (logo et coordonnées des rapports PDF)**, alerte sonore, empêcher la veille du PC, autoriser la remise à zéro, **mises à jour au démarrage**, préversions |
 | **Aide** | Guide d’installation du standard, notes de version, signaler un problème, **Rechercher les mises à jour…**, **Copier les infos de support**, dossier des journaux, **À propos** |
 
 ## Ce que tu peux faire
