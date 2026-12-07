@@ -301,9 +301,12 @@ def _note_photos(note: dict, root, mm, small) -> list:
         return []
     imgs = []
     for att in note.get("attachments", []):
-        rel = Path(str(att.get("file", "")))
-        f = Path(root) / rel
-        if rel.is_absolute() or ".." in rel.parts or f.suffix.lower() not in (".jpg", ".jpeg", ".png") or not f.is_file():
+        from .profiles import ProfileStore
+        try:
+            f = Path(root) / ProfileStore.safe_relative(att.get("file", ""))
+        except ValueError:
+            continue
+        if f.suffix.lower() not in (".jpg", ".jpeg", ".png") or not f.is_file():
             continue
         try:
             iw, ih = ImageReader(str(f)).getSize()

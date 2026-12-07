@@ -288,12 +288,20 @@ class ProfileStore:
     def attachments_dir(self) -> Path:
         return self.dir / "pieces_jointes"
 
+    @staticmethod
+    def safe_relative(file) -> Path:
+        """Chemin relatif sûr d'une pièce jointe. Refuse les chemins absolus, les lecteurs (C:), les racines
+        (/ ou \\), les « .. » et les chemins vides, quelle que soit la plateforme où la sauvegarde a été faite."""
+        from pathlib import PurePosixPath, PureWindowsPath
+        text = str(file or "")
+        for pure in (PurePosixPath(text), PureWindowsPath(text)):
+            if not text or pure.anchor or pure.drive or pure.root or ".." in pure.parts:
+                raise ValueError("Chemin de pièce jointe invalide")
+        return Path(*PureWindowsPath(text).parts)
+
     def attachment_path(self, att: dict) -> Path:
         """Chemin complet d'une pièce jointe (le fichier est stocké relativement au dossier de données)."""
-        rel = Path(str(att.get("file", "")))
-        if rel.is_absolute() or ".." in rel.parts:
-            raise ValueError("Chemin de pièce jointe invalide")
-        return self.attachments_dir / rel
+        return self.attachments_dir / self.safe_relative(att.get("file", ""))
 
     def _unlink_attachment(self, att: dict):
         try:
@@ -526,8 +534,8 @@ class ProfileStore:
             kept = []
             for att in note.get("attachments", []) or []:
                 try:
-                    rel = Path(str(att["file"]))
-                    if zf is None or rel.is_absolute() or ".." in rel.parts:
+                    rel = self.safe_relative(att["file"])
+                    if zf is None:
                         continue
                     data = zf.read(f"pieces_jointes/{rel.as_posix()}")
                 except (KeyError, ValueError, OSError):

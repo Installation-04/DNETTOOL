@@ -296,7 +296,7 @@ def test_remove_attachment_and_delete_note_and_site_clean_files(tmp_path):
 
 def test_attachment_path_rejects_traversal(tmp_path):
     st, _ = _site_with_note(tmp_path)
-    for bad in ("../profils.json", "/etc/passwd"):
+    for bad in ("../profils.json", "/etc/passwd", "\\\\serveur\\partage\\x", "C:\\Windows\\x.txt", "C:x.txt", "a/../../b", "", "..\\x"):
         with pytest.raises(ValueError):
             st.attachment_path({"file": bad})
 
