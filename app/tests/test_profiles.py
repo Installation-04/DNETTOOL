@@ -220,3 +220,122 @@ def test_session_log_persists_rotates_and_is_cleaned_up(tmp_path):
     st.append_session(s, [ev(1)])
     st.delete(s)
     assert not st.session_file(s).exists()                                     # supprimé avec le site
+
+
+# ------------------------------------------------------------ pièces jointes
+def _img(path, size=(3000, 2000)):
+    from PIL import Image
+    Image.new("RGB", size, (30, 120, 200)).save(path)
+    return path
+
+
+def _site_with_note(tmp_path):
+    from dnet_diag.config import Config
+    st = ProfileStore(tmp_path / "data")
+    sid = st.create_site(Config(client="ACME"))
+    st.add_intervention(sid, "Câble remplacé")
+    return st, sid
+
+
+def test_photo_is_downscaled_and_stored(tmp_path):
+    from PIL import Image
+    st, sid = _site_with_note(tmp_path)
+    att = st.add_attachment(sid, 0, _img(tmp_path / "IMG 001.PNG"))
+    f = st.attachment_path(att)
+    assert f.is_file() and f.suffix == ".jpg" and att["name"] == "IMG 001.jpg" and att["size"] == f.stat().st_size
+    with Image.open(f) as im:
+        assert max(im.size) == 1600
+    assert ProfileStore(tmp_path / "data").interventions(sid)[0]["attachments"][0]["id"] == att["id"]   # persisté
+
+
+def test_other_files_are_copied_as_is(tmp_path):
+    st, sid = _site_with_note(tmp_path)
+    src = tmp_path / "schema.pdf"
+    src.write_bytes(b"%PDF-1.4 contenu")
+    att = st.add_attachment(sid, 0, src)
+    assert st.attachment_path(att).read_bytes() == b"%PDF-1.4 contenu" and att["name"] == "schema.pdf"
+
+
+@pytest.mark.parametrize("name,content,msg", [("x.png", b"pas une image", "lire"),
+                                              ("gros.bin", b"0" * (15 * 1024 * 1024 + 1), "trop gros")])
+def test_attachment_rejected(tmp_path, name, content, msg):
+    st, sid = _site_with_note(tmp_path)
+    f = tmp_path / name
+    f.write_bytes(content)
+    with pytest.raises(ValueError, match=msg):
+        st.add_attachment(sid, 0, f)
+    assert not st.interventions(sid)[0].get("attachments")
+    assert not list((tmp_path / "data" / "pieces_jointes").rglob("*.*"))        # rien de laissé sur le disque
+
+
+def test_attachment_limit_per_note(tmp_path):
+    st, sid = _site_with_note(tmp_path)
+    f = tmp_path / "a.txt"
+    f.write_text("x")
+    for _ in range(st.ATTACH_MAX_PER_NOTE):
+        st.add_attachment(sid, 0, f)
+    with pytest.raises(ValueError, match="Maximum"):
+        st.add_attachment(sid, 0, f)
+
+
+def test_remove_attachment_and_delete_note_and_site_clean_files(tmp_path):
+    st, sid = _site_with_note(tmp_path)
+    f = tmp_path / "a.txt"
+    f.write_text("x")
+    a1, a2 = st.add_attachment(sid, 0, f), st.add_attachment(sid, 0, f)
+    st.remove_attachment(sid, 0, a1["id"])
+    assert not st.attachment_path(a1).exists() and st.attachment_path(a2).exists()
+    assert [a["id"] for a in st.interventions(sid)[0]["attachments"]] == [a2["id"]]
+    st.delete_intervention(sid, 0)
+    assert not st.attachment_path(a2).exists()
+    st.add_intervention(sid, "autre")
+    st.add_attachment(sid, 0, f)
+    st.delete(sid)
+    assert not (tmp_path / "data" / "pieces_jointes" / sid).exists()
+
+
+def test_attachment_path_rejects_traversal(tmp_path):
+    st, _ = _site_with_note(tmp_path)
+    for bad in ("../profils.json", "/etc/passwd"):
+        with pytest.raises(ValueError):
+            st.attachment_path({"file": bad})
+
+
+def test_zip_backup_roundtrip_keeps_attachments(tmp_path):
+    st, sid = _site_with_note(tmp_path)
+    att = st.add_attachment(sid, 0, _img(tmp_path / "p.jpg", (800, 600)))
+    zpath = tmp_path / "tout.zip"
+    assert st.export_all(zpath) == 1
+    other = ProfileStore(tmp_path / "autre_poste")
+    assert other.import_all(zpath) == 1
+    new_sid = other.site_ids()[0]
+    new_att = other.interventions(new_sid)[0]["attachments"][0]
+    assert new_sid != sid and other.attachment_path(new_att).is_file()
+    assert other.attachment_path(new_att).read_bytes() == st.attachment_path(att).read_bytes()
+
+
+def test_json_backup_drops_attachments_but_keeps_notes(tmp_path):
+    st, sid = _site_with_note(tmp_path)
+    st.add_attachment(sid, 0, _img(tmp_path / "p.jpg", (300, 200)))
+    st.export_all(tmp_path / "base.json")
+    other = ProfileStore(tmp_path / "autre")
+    other.import_all(tmp_path / "base.json")
+    notes = other.interventions(other.site_ids()[0])
+    assert notes[0]["text"] == "Câble remplacé" and "attachments" not in notes[0]
+
+
+def test_zip_import_ignores_hostile_entries_and_bad_zip(tmp_path):
+    import zipfile
+    z = tmp_path / "mauvais.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("profils.json", json.dumps({"items": {"s1": {"type": "site", "id": "s1", "parent": "", "config": {},
+            "interventions": [{"when": "2026-01-01 00:00:00", "text": "n", "attachments": [
+                {"id": "a", "name": "x", "file": "../../evil.txt", "size": 1}]}]}}}))
+        zf.writestr("evil.txt", "x")
+    st = ProfileStore(tmp_path / "d")
+    st.import_all(z)
+    assert "attachments" not in st.interventions(st.site_ids()[0])[0]
+    notzip = tmp_path / "x.zip"
+    notzip.write_bytes(b"pas un zip")
+    with pytest.raises(ValueError, match="sauvegarde"):
+        st.import_all(notzip)

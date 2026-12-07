@@ -216,9 +216,11 @@ class ProfileStore:
         if iid not in self.items:
             return 0
         gone = {iid} | self.descendants(iid)
+        import shutil
         for g in gone:
             self.items.pop(g, None)
             self.clear_session(g)
+            shutil.rmtree(self.attachments_dir / g, ignore_errors=True)
         if self._data.get("last") in gone:
             self._data["last"] = ""
         self._write()
@@ -271,8 +273,90 @@ class ProfileStore:
     def delete_intervention(self, iid: str, index: int):
         lst = self.items[iid].get("interventions", [])
         if 0 <= index < len(lst):
+            for att in lst[index].get("attachments", []):
+                self._unlink_attachment(att)
             lst.pop(index)
             self._write()
+
+    # ------------------------------------------------------------ pièces jointes des notes
+    ATTACH_MAX_BYTES = 15 * 1024 * 1024
+    ATTACH_MAX_PER_NOTE = 8
+    IMAGE_EXT = (".png", ".jpg", ".jpeg")
+    IMAGE_MAX_SIDE = 1600
+
+    @property
+    def attachments_dir(self) -> Path:
+        return self.dir / "pieces_jointes"
+
+    def attachment_path(self, att: dict) -> Path:
+        """Chemin complet d'une pièce jointe (le fichier est stocké relativement au dossier de données)."""
+        rel = Path(str(att.get("file", "")))
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError("Chemin de pièce jointe invalide")
+        return self.attachments_dir / rel
+
+    def _unlink_attachment(self, att: dict):
+        try:
+            self.attachment_path(att).unlink(missing_ok=True)
+        except (OSError, ValueError):
+            pass
+
+    def add_attachment(self, iid: str, index: int, source) -> dict:
+        """Joint un fichier à la note n° `index` du site. Les photos (PNG, JPEG) sont réduites à 1600 px pour
+        garder la base légère; les autres fichiers sont copiés tels quels (15 Mo max, 8 pièces par note)."""
+        it = self.items.get(iid)
+        notes = it.get("interventions", []) if it and it["type"] == "site" else None
+        if notes is None or not 0 <= index < len(notes):
+            raise KeyError(iid)
+        src = Path(source)
+        if not src.is_file():
+            raise ValueError("Fichier introuvable.")
+        if src.stat().st_size > self.ATTACH_MAX_BYTES:
+            raise ValueError("Le fichier est trop gros (15 Mo maximum).")
+        note = notes[index]
+        if len(note.setdefault("attachments", [])) >= self.ATTACH_MAX_PER_NOTE:
+            raise ValueError(f"Maximum {self.ATTACH_MAX_PER_NOTE} pièces jointes par note.")
+        att_id = self._new_id()
+        ext = src.suffix.lower()
+        folder = self.attachments_dir / iid
+        folder.mkdir(parents=True, exist_ok=True)
+        if ext in self.IMAGE_EXT:
+            dest, size = self._store_photo(src, folder / f"{att_id}.jpg")
+            name = src.stem + ".jpg"
+        else:
+            dest = folder / f"{att_id}{ext}"
+            import shutil
+            shutil.copyfile(src, dest)
+            size, name = dest.stat().st_size, src.name
+        att = {"id": att_id, "name": name, "file": f"{iid}/{dest.name}", "size": size}
+        note["attachments"].append(att)
+        self._write()
+        return att
+
+    def _store_photo(self, src: Path, dest: Path):
+        try:
+            from PIL import Image
+            with Image.open(src) as im:
+                im = im.convert("RGB")
+                im.thumbnail((self.IMAGE_MAX_SIDE, self.IMAGE_MAX_SIDE))
+                im.save(dest, "JPEG", quality=82, optimize=True)
+        except Exception as e:
+            dest.unlink(missing_ok=True)
+            raise ValueError("Impossible de lire cette image.") from e
+        return dest, dest.stat().st_size
+
+    def remove_attachment(self, iid: str, index: int, att_id: str):
+        notes = self.items.get(iid, {}).get("interventions", [])
+        if not 0 <= index < len(notes):
+            return
+        keep = []
+        for att in notes[index].get("attachments", []):
+            if att.get("id") == att_id:
+                self._unlink_attachment(att)
+            else:
+                keep.append(att)
+        notes[index]["attachments"] = keep
+        self._write()
 
     def snapshots(self, iid: str) -> list:
         return list(self.items.get(iid, {}).get("snapshots", []))
@@ -373,26 +457,88 @@ class ProfileStore:
 
     # ---------------------------------------------------------- sauvegarde complète
     def export_all(self, path) -> int:
-        """Copie de toute la base (clients, dossiers, historiques) vers un fichier .json."""
-        Path(path).write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+        """Copie de toute la base (clients, dossiers, historiques) vers un fichier.
+        Extension .zip: base + pièces jointes (sauvegarde complète). Autre extension: base seule, en .json."""
+        path = Path(path)
+        if path.suffix.lower() == ".zip":
+            import zipfile
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("profils.json", json.dumps(self._data, ensure_ascii=False, indent=2))
+                for it in self.items.values():
+                    for note in it.get("interventions", []):
+                        for att in note.get("attachments", []):
+                            try:
+                                f = self.attachment_path(att)
+                            except ValueError:
+                                continue
+                            if f.is_file():
+                                z.write(f, f"pieces_jointes/{att['file']}")
+        else:
+            path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
         return len(self.site_ids())
 
     def import_all(self, path) -> int:
-        """Ajoute le contenu d'une sauvegarde dans un nouveau dossier « Restauré le … » (rien n'est écrasé)."""
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
-        if not isinstance(d, dict) or not isinstance(d.get("items"), dict):
+        """Ajoute le contenu d'une sauvegarde (.json ou .zip) dans un nouveau dossier « Restauré le … »
+        (rien n'est écrasé)."""
+        import zipfile
+        path = Path(path)
+        zf = None
+        try:
+            if path.suffix.lower() == ".zip":
+                zf = zipfile.ZipFile(path)
+                d = json.loads(zf.read("profils.json").decode("utf-8"))
+            else:
+                d = json.loads(path.read_text(encoding="utf-8"))
+        except (KeyError, ValueError, OSError, zipfile.BadZipFile):
+            if zf:
+                zf.close()
             raise ValueError("Ce fichier n'est pas une sauvegarde de DNET Tool")
-        mapping = {old: self._new_id() for old in d["items"]}
-        root = self.create_folder(f"Restauré le {datetime.now():%Y-%m-%d %H:%M}")
-        n = 0
-        for old, it in d["items"].items():
-            if not isinstance(it, dict) or it.get("type") not in ("folder", "site"):
+        try:
+            if not isinstance(d, dict) or not isinstance(d.get("items"), dict):
+                raise ValueError("Ce fichier n'est pas une sauvegarde de DNET Tool")
+            mapping = {old: self._new_id() for old in d["items"]}
+            root = self.create_folder(f"Restauré le {datetime.now():%Y-%m-%d %H:%M}")
+            n = 0
+            for old, it in d["items"].items():
+                if not isinstance(it, dict) or it.get("type") not in ("folder", "site"):
+                    continue
+                new = dict(it)
+                new["id"] = mapping[old]
+                parent = it.get("parent")
+                new["parent"] = mapping.get(parent) if parent in mapping else root
+                if it["type"] == "site":
+                    new["interventions"] = self._restore_attachments(it.get("interventions", []), new["id"], zf)
+                self.items[new["id"]] = new
+                n += it["type"] == "site"
+            self._write()
+            return n
+        finally:
+            if zf:
+                zf.close()
+
+    def _restore_attachments(self, notes: list, new_iid: str, zf) -> list:
+        """Recopie les pièces jointes d'une sauvegarde .zip sous le nouveau site; sans .zip, elles sont retirées."""
+        out = []
+        for note in notes:
+            if not isinstance(note, dict):
                 continue
-            new = dict(it)
-            new["id"] = mapping[old]
-            parent = it.get("parent")
-            new["parent"] = mapping.get(parent) if parent in mapping else root
-            self.items[new["id"]] = new
-            n += it["type"] == "site"
-        self._write()
-        return n
+            note = dict(note)
+            kept = []
+            for att in note.get("attachments", []) or []:
+                try:
+                    rel = Path(str(att["file"]))
+                    if zf is None or rel.is_absolute() or ".." in rel.parts:
+                        continue
+                    data = zf.read(f"pieces_jointes/{rel.as_posix()}")
+                except (KeyError, ValueError, OSError):
+                    continue
+                dest_dir = self.attachments_dir / new_iid
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                (dest_dir / rel.name).write_bytes(data)
+                kept.append(dict(att, file=f"{new_iid}/{rel.name}"))
+            if kept:
+                note["attachments"] = kept
+            else:
+                note.pop("attachments", None)
+            out.append(note)
+        return out

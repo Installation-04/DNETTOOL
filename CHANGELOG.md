@@ -4,6 +4,9 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+- **Pièces jointes** dans l'historique: l'onglet **Historique** permet de **joindre des photos et des fichiers** (schéma, PDF…) à une note d'intervention (8 par note, 15 Mo chacune). Les photos sont réduites à 1600 px. **Pièces jointes ▾** les ouvre ou les retire; les photos des 8 notes récentes sont incluses dans le **rapport PDF**.
+- **Sauvegarde complète en .zip**: **Sauvegarder tous les sites…** crée par défaut un `.zip` qui contient la base **et** les pièces jointes; **Restaurer** lit le `.zip` (ou l'ancien `.json`, sans pièces jointes) dans un nouveau dossier, sans rien écraser.
+
 ## [0.2.0-beta.3] - 2026-12-07
 
 - **Tendances**: l'onglet **Statistiques** affiche un histogramme des fautes **par jour** (7 ou 30 jours) ou **par heure du jour** (pour repérer le quart de travail ou le démarrage qui pose problème), et les noeuds les plus fréquents de la période. Il se construit avec le journal de l'automate (heures fiables) et les événements enregistrés pendant les connexions, sans compter deux fois la même faute.

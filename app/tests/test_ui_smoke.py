@@ -845,3 +845,50 @@ def test_flash_taskbar_is_noop_off_windows():
     import sys
     if not sys.platform.startswith("win"):
         assert power.flash_taskbar(1234) is False
+
+
+# ============================================================ pièces jointes
+def test_attach_photo_to_note_and_open_remove(real_app, monkeypatch, tmp_path):
+    from PIL import Image
+    from dnet_diag.ui import app as app_mod
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.add_note("Câble remplacé")
+    a.select_tab("Historique")
+    _pump(a, 0.3)
+    a.attach_to_note([str(tmp_path / "absent.png")])                      # aucune note sélectionnée: rien ne plante
+    row = a.tree_history.get_children()[0]
+    a.tree_history.selection_set(row)
+    photo = tmp_path / "photo.jpg"
+    Image.new("RGB", (2400, 1800), (5, 5, 5)).save(photo)
+    a.attach_to_note([str(photo), str(tmp_path / "absent.png")])         # une bonne, une introuvable
+    notes = a.store_ref.interventions(a.site_id)
+    assert len(notes[0]["attachments"]) == 1
+    txt = a.tree_history.item(a.tree_history.get_children()[0], "values")[2]
+    assert "1 pièce jointe" in txt
+    assert "photo.jpg" in a.txt_history.get()
+    opened = []
+    monkeypatch.setattr("dnet_diag.ui.updates.open_folder", lambda p: opened.append(str(p)))
+    a.open_attachment(notes[0]["attachments"][0])
+    assert opened and opened[0].endswith(".jpg")
+    monkeypatch.setattr(app_mod, "ask_yes_no", lambda *args, **k: True)
+    a.remove_attachment(0, notes[0]["attachments"][0])
+    assert not a.store_ref.interventions(a.site_id)[0]["attachments"]
+
+
+def test_backup_dialog_defaults_to_zip_with_attachments(real_app, monkeypatch, tmp_path):
+    from PIL import Image
+    from tkinter import filedialog
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.add_note("n")
+    photo = tmp_path / "p.png"
+    Image.new("RGB", (100, 100)).save(photo)
+    a.store_ref.add_attachment(a.site_id, 0, photo)
+    target = tmp_path / "sauvegarde.zip"
+    seen = {}
+    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **k: seen.update(k) or str(target))
+    a.backup_all()
+    assert seen["defaultextension"] == ".zip" and target.is_file()
+    import zipfile
+    assert any(n.startswith("pieces_jointes/") for n in zipfile.ZipFile(target).namelist())

@@ -237,3 +237,18 @@ def test_pdf_since_last_visit_section(tmp_path, demo_vm):
     assert "Rétablis" in text and "5 (" in text
     assert any(isinstance(i, tuple) and ["Noeud", "Nom", "Fautes comptées depuis"] == i[1] and any(r[2] == "+5" for r in i[2])
                for i in items)
+
+
+def test_pdf_embeds_note_photos(tmp_path, demo_vm):
+    from dnet_diag.export import pdf_report
+    root = tmp_path / "pj"
+    (root / "s1").mkdir(parents=True)
+    _png(root / "s1" / "a.png", (400, 300))
+    notes = [{"when": "2026-12-01 10:00:00", "text": "Armoire ouverte",
+              "attachments": [{"id": "1", "name": "a.png", "file": "s1/a.png", "size": 1},
+                              {"id": "2", "name": "schema.pdf", "file": "s1/schema.pdf", "size": 1},
+                              {"id": "3", "name": "x.png", "file": "../hors.png", "size": 1}]}]
+    plain, with_photo = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    pdf_report(plain, demo_vm, notes)
+    pdf_report(with_photo, demo_vm, notes, attachments_root=root)
+    assert with_photo.stat().st_size > plain.stat().st_size + 500                # la photo est dans le PDF

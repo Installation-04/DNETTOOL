@@ -451,7 +451,11 @@ class App(tk.Tk):
         top = ttk.Frame(tab)
         top.pack(fill="x")
         ttk.Button(top, text="Enregistrer l'état actuel (visite)", command=self.save_visit).pack(side="left", padx=(0, 6))
-        ttk.Button(top, text="Ajouter une note", command=self.add_note).pack(side="left")
+        ttk.Button(top, text="Ajouter une note", command=self.add_note).pack(side="left", padx=(0, 6))
+        self.btn_attach = ttk.Button(top, text="Joindre un fichier…", command=self.attach_to_note)
+        self.btn_attach.pack(side="left", padx=(0, 6))
+        self.btn_open_attach = ttk.Button(top, text="Pièces jointes ▾", command=self.show_attachments_menu)
+        self.btn_open_attach.pack(side="left")
         ttk.Button(top, text="Supprimer", command=self.delete_history_entry).pack(side="right")
         self.lbl_history_hint = ttk.Label(tab, text="", style="Muted.TLabel", wraplength=900, justify="left")
         self.lbl_history_hint.pack(fill="x", pady=(4, 4))
@@ -838,9 +842,10 @@ class App(tk.Tk):
     def backup_all(self):
         if self.store is None:
             return
-        path = filedialog.asksaveasfilename(title="Sauvegarder tous les sites", defaultextension=".json",
-                                            initialfile=f"sauvegarde_dnet_tool_{datetime.now():%Y%m%d}.json",
-                                            filetypes=[("Sauvegarde DNET Tool", "*.json")])
+        path = filedialog.asksaveasfilename(title="Sauvegarder tous les sites", defaultextension=".zip",
+                                            initialfile=f"sauvegarde_dnet_tool_{datetime.now():%Y%m%d}.zip",
+                                            filetypes=[("Sauvegarde complète avec pièces jointes", "*.zip"),
+                                                       ("Base seule, sans pièces jointes", "*.json")])
         if path:
             try:
                 n = self.store.export_all(path)
@@ -867,7 +872,7 @@ class App(tk.Tk):
     def restore_all(self):
         if self.store is None:
             return
-        path = filedialog.askopenfilename(title="Restaurer une sauvegarde", filetypes=[("Sauvegarde DNET Tool", "*.json")])
+        path = filedialog.askopenfilename(title="Restaurer une sauvegarde", filetypes=[("Sauvegarde DNET Tool", "*.zip *.json")])
         if path:
             try:
                 n = self.store.import_all(path)
@@ -1369,8 +1374,11 @@ class App(tk.Tk):
         if self._history_enabled():
             rows = []
             for i, e in enumerate(self.store.interventions(self.site_id)):
-                rows.append((e["when"], "Note", e["text"], f"n{i}", ("info",)))
-                self._history_items[f"n{i}"] = ("Note", e["when"], e["text"], i)
+                atts = e.get("attachments", [])
+                tag = f"  [{len(atts)} pièce{'s' if len(atts) > 1 else ''} jointe{'s' if len(atts) > 1 else ''}]" if atts else ""
+                detail = e["text"] + ("\n\nPièces jointes: " + ", ".join(a["name"] for a in atts) if atts else "")
+                rows.append((e["when"], "Note", e["text"] + tag, f"n{i}", ("info",)))
+                self._history_items[f"n{i}"] = ("Note", e["when"], detail, i)
             for i, sn in enumerate(self.store.snapshots(self.site_id)):
                 desc = describe_snapshot(sn)
                 rows.append((sn["when"], "Visite", desc, f"v{i}", ("ok",)))
@@ -1392,6 +1400,69 @@ class App(tk.Tk):
     def _on_history_select(self, _event=None):
         sel = self.tree_history.selection()
         self.txt_history.set(self._history_items.get(sel[0], ("", "", "", 0))[2] if sel else "")
+
+    def _selected_note(self) -> Optional[int]:
+        sel = self.tree_history.selection()
+        if not sel or sel[0] not in self._history_items or not self._history_enabled():
+            return None
+        typ, _when, _txt, idx = self._history_items[sel[0]]
+        return idx if typ == "Note" else None
+
+    def attach_to_note(self, paths=None):
+        """Joint des photos ou des fichiers (schéma, PDF…) à la note sélectionnée."""
+        idx = self._selected_note()
+        if idx is None:
+            self._toast("Sélectionne d'abord une note dans la liste.", "info")
+            return
+        if paths is None:
+            paths = filedialog.askopenfilenames(title="Joindre à la note", filetypes=[
+                ("Photos et fichiers", "*.png *.jpg *.jpeg *.pdf *.txt *.csv *.xlsx *.docx"), ("Tous les fichiers", "*.*")])
+        done, errors = 0, []
+        for path in paths:
+            try:
+                self.store.add_attachment(self.site_id, idx, path)
+                done += 1
+            except (ValueError, OSError) as e:
+                errors.append(f"{Path(path).name}: {e}")
+        applog.info("Pièces jointes ajoutées: %d, refusées: %d", done, len(errors))
+        self._render_history()
+        for iid, v in self._history_items.items():
+            if v[0] == "Note" and v[3] == idx:
+                self.tree_history.selection_set(iid)
+        self._on_history_select()
+        if errors:
+            self._toast("Non jointe: " + " | ".join(errors), "err", 12000)
+        elif done:
+            self._toast(f"{done} fichier{'s' if done > 1 else ''} joint{'s' if done > 1 else ''} à la note.", "ok")
+
+    def show_attachments_menu(self):
+        idx = self._selected_note()
+        atts = self.store.interventions(self.site_id)[idx].get("attachments", []) if idx is not None else []
+        if not atts:
+            self._toast("Cette note n'a pas de pièce jointe." if idx is not None else
+                        "Sélectionne d'abord une note dans la liste.", "info")
+            return
+        m = tk.Menu(self, tearoff=0)
+        for att in atts:
+            m.add_command(label=f"Ouvrir {att['name']} ({updater.human_size(att.get('size', 0))})",
+                          command=lambda a=att: self.open_attachment(a))
+        m.add_separator()
+        for att in atts:
+            m.add_command(label=f"Retirer {att['name']}…", command=lambda a=att, i=idx: self.remove_attachment(i, a))
+        m.tk_popup(self.btn_open_attach.winfo_rootx(), self.btn_open_attach.winfo_rooty() + self.btn_open_attach.winfo_height())
+
+    def open_attachment(self, att: dict):
+        from .updates import open_folder
+        try:
+            open_folder(self.store.attachment_path(att))      # ouvre avec le programme associé (Windows: startfile)
+        except ValueError as e:
+            self._toast(str(e), "err")
+
+    def remove_attachment(self, idx: int, att: dict):
+        if ask_yes_no(self, "Retirer la pièce jointe", f"Retirer « {att['name']} » de la note ?\nLe fichier sera supprimé.",
+                      yes="Retirer", no="Annuler"):
+            self.store.remove_attachment(self.site_id, idx, att["id"])
+            self._render_history()
 
     def add_note(self, text: Optional[str] = None):
         if not self._history_enabled():
@@ -1844,7 +1915,8 @@ class App(tk.Tk):
         if path:
             try:
                 pdf_report(path, self.vm, self.store.interventions(self.site_id) if self._history_enabled() else None,
-                           branding=self.prefs.branding(), last_visit=self._last_visit)
+                           branding=self.prefs.branding(), last_visit=self._last_visit,
+                           attachments_root=self.store.attachments_dir if self.store is not None else None)
                 self._toast(f"Rapport PDF créé: {path}", "ok")
             except Exception as e:
                 self._toast(f"Échec du PDF: {type(e).__name__}: {e}", "err")

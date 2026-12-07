@@ -63,9 +63,9 @@ Aucun fichier à créer ni à copier. Dans DNET Tool, ouvre **Fichier ▸ Nouvea
 
 **Appliquer** ou **OK** enregistre tout: l'application **mémorise chaque site automatiquement** (dossier de données de ton profil Windows, `%APPDATA%\DNET Tool`). Le panneau **Sites** à gauche (**Affichage ▸ Panneau des sites**, `Ctrl+B`) range les sites dans des **dossiers et sous-dossiers** (nouveau dossier / site, renommer `F2`, déplacer, supprimer, chercher `Ctrl+F`; clic droit pour le menu). À l'ouverture, le dernier site revient tout seul.
 
-L'onglet **Historique** garde des notes d'intervention datées et des **visites** (photo du réseau et des compteurs); l'onglet *Statistiques* montre l'écart depuis la dernière visite.
+L'onglet **Historique** garde des notes d'intervention datées (avec **photos et fichiers joints**) et des **visites** (photo du réseau et des compteurs); l'onglet *Statistiques* montre l'écart depuis la dernière visite.
 
-**Sauvegardes**: une copie de tout est faite automatiquement chaque jour (14 jours gardés, dans `sauvegardes\` à côté des données; **Fichier ▸ Ouvrir le dossier des sauvegardes automatiques**). **Fichier ▸ Sauvegarder tous les sites…** crée un fichier à emporter, **Restaurer une sauvegarde…** le relit dans un nouveau dossier « Restauré le … » sans rien écraser.
+**Sauvegardes**: une copie de tout est faite automatiquement chaque jour (14 jours gardés, dans `sauvegardes\` à côté des données; **Fichier ▸ Ouvrir le dossier des sauvegardes automatiques**). **Fichier ▸ Sauvegarder tous les sites…** crée un fichier `.zip` à emporter (base + photos et fichiers joints aux notes; le choix « .json » ne garde que la base), **Restaurer une sauvegarde…** le relit dans un nouveau dossier « Restauré le … » sans rien écraser. Les sauvegardes automatiques quotidiennes ne contiennent que la base: les pièces jointes sont dans `pieces_jointes\` à côté des données.
 
 Pour transférer les réglages d'un seul site sur un autre poste: **Fichier ▸ Exporter les réglages de ce site…** puis **Importer les réglages d'un site…** (fichier `.json`, voir `config/exemple_client.json` et `config/exemple_serie.json`). En ligne de commande, `--config fichier.json` démarre à partir d'un tel fichier (usage avancé).
 
