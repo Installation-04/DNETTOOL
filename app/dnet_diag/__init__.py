@@ -2,7 +2,7 @@
 
 Le paquet garde son nom interne `dnet_diag`; le nom affiché de l'application est APP_NAME."""
 
-__version__ = "0.2.0-beta.2"
+__version__ = "0.2.0-beta.3"
 
 APP_NAME = "DNET Tool"
 REPO = "Installation-04/DNETTOOL"            # dépôt GitHub des releases (mises à jour)

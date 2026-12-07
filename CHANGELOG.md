@@ -4,6 +4,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.3] - 2026-12-07
+
+- **Tendances**: l'onglet **Statistiques** affiche un histogramme des fautes **par jour** (7 ou 30 jours) ou **par heure du jour** (pour repérer le quart de travail ou le démarrage qui pose problème), et les noeuds les plus fréquents de la période. Il se construit avec le journal de l'automate (heures fiables) et les événements enregistrés pendant les connexions, sans compter deux fois la même faute.
+- **Alerte visuelle**: **Options ▸ Faire clignoter la barre des tâches à une nouvelle faute** (activé par défaut, Windows) pour repérer l'application quand elle est cachée derrière une autre fenêtre.
+
 ## [0.2.0-beta.2] - 2026-12-05
 
 - **Journal de support**: l'application écrit un journal technique (`journaux\dnet_tool.log` dans le dossier de données, 3 x 512 Ko): connexion, perte de l'automate, fautes qui apparaissent ou reviennent, remises à zéro, mises à jour, exports et erreurs internes. **Aide ▸ Copier les infos de support** copie la version, Windows, la configuration technique et les dernières lignes du journal (sans nom de client, de site ni notes); **Aide ▸ Ouvrir le dossier des journaux**.

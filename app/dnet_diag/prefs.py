@@ -12,6 +12,7 @@ from .profiles import app_data_dir
 
 DEFAULTS = {
     "theme": "clair",                 # "clair" | "sombre"
+    "flash": True,                    # faire clignoter la barre des tâches à une nouvelle faute (Windows)
     "sound": False,                   # alerte sonore à chaque nouvelle faute
     "check_updates": True,            # vérifier les mises à jour au démarrage (une fois par jour)
     "include_prereleases": True,      # tant qu'il n'y a que des préversions

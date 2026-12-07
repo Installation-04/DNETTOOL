@@ -376,3 +376,54 @@ def describe_snapshot(snap: dict) -> str:
     if snap.get("note"):
         txt += f" — {snap['note']}"
     return txt
+
+
+# ------------------------------------------------------------------------- tendances
+def fault_occurrences(vm: Optional[ViewModel], session_events=None) -> list:
+    """Apparitions de fautes (heure, noeud) venant du journal de l'automate (heures fiables seulement) et des
+    événements de session enregistrés; une même faute vue des deux côtés (même noeud, moins de 3 minutes
+    d'écart) n'est comptée qu'une fois."""
+    raw = []
+    if vm is not None:
+        raw += [(e.time_on, e.node) for e in vm.events if e.time_on and not e.clock_suspect]
+    raw += [(e.when, e.node) for e in (session_events or []) if e.kind == "apparition" and e.node is not None]
+    raw.sort(key=lambda r: (r[1], r[0]))
+    out = []
+    for when, node in raw:
+        if out and out[-1][1] == node and abs((when - out[-1][0]).total_seconds()) < 180:
+            continue
+        out.append((when, node))
+    out.sort()
+    return out
+
+
+def trend_by_day(occurrences: list, days: int = 7, today=None) -> list:
+    """[(date, nombre de fautes)] pour les `days` derniers jours, aujourd'hui compris (du plus ancien au plus récent)."""
+    from datetime import date as _date, timedelta as _td
+    end = today or datetime.now().date()
+    if isinstance(end, datetime):
+        end = end.date()
+    counts = {end - _td(days=i): 0 for i in range(days)}
+    for when, _node in occurrences:
+        d = when.date()
+        if d in counts:
+            counts[d] += 1
+    return sorted(counts.items())
+
+
+def trend_by_hour(occurrences: list) -> list:
+    """Nombre de fautes par heure de la journée (24 valeurs): montre les moments à risque (quart de travail, démarrage)."""
+    hours = [0] * 24
+    for when, _node in occurrences:
+        hours[when.hour] += 1
+    return hours
+
+
+def worst_nodes(occurrences: list, since=None, limit: int = 3) -> list:
+    """[(noeud, nombre de fautes)] les plus fréquents depuis `since` (datetime) ou sur tout l'historique."""
+    counts: dict = {}
+    for when, node in occurrences:
+        if since is None or when >= since:
+            counts[node] = counts.get(node, 0) + 1
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+

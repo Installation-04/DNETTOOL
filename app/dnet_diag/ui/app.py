@@ -15,7 +15,8 @@ from typing import Optional
 
 from .. import APP_NAME, REPO_URL, __version__, applog, power, updater
 from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, detected_nodes,
-                        diagnose, event_to_dict, make_snapshot, network_map, node_stats)
+                        diagnose, event_to_dict, fault_occurrences, make_snapshot, network_map, node_stats,
+                        trend_by_day, trend_by_hour, worst_nodes)
 from ..codes import CodeBook
 from ..config import (Config, format_node_entries, format_scan_list, load_config, parse_node_entries,
                       parse_scan_list, save_config)
@@ -31,6 +32,7 @@ from ..resources import asset_path
 from ..view import ViewModel, build_view
 from .dialogs import CompanyDialog, ask_string, ask_yes_no, show_info
 from .theme import apply_theme, configure_row_tags
+from .widgets import BarChart
 from .widgets import ReadOnlyText, make_tree, sync_tree
 
 CATEGORIES = {"noeud": "Noeud", "reseau": "Réseau", "scanner": "Scanner", "etat": "État"}
@@ -78,6 +80,7 @@ class App(tk.Tk):
 
         # Variables liées aux menus (cases à cocher)
         self.var_sound = tk.BooleanVar(self, self.prefs.get("sound"))
+        self.var_flash = tk.BooleanVar(self, self.prefs.get("flash"))
         self.var_dark = tk.BooleanVar(self, self.mode == "sombre")
         self.var_sidebar = tk.BooleanVar(self, bool(self.store is not None and self.prefs.get("sidebar")))
         self.var_check_updates = tk.BooleanVar(self, self.prefs.get("check_updates"))
@@ -201,6 +204,8 @@ class App(tk.Tk):
         m.add_cascade(label="Options", menu=o, underline=0)
         o.add_checkbutton(label="Alerte sonore à chaque nouvelle faute", variable=self.var_sound,
                           command=self._on_option_sound)
+        o.add_checkbutton(label="Faire clignoter la barre des tâches à une nouvelle faute", variable=self.var_flash,
+                          command=self._on_option_flash)
         o.add_checkbutton(label="Empêcher la mise en veille du PC pendant la connexion", variable=self.var_keep_awake,
                           command=self._on_option_keep_awake)
         o.add_checkbutton(label="Autoriser la remise à zéro des compteurs (ce site)", variable=self.var_write,
@@ -421,6 +426,17 @@ class App(tk.Tk):
             ("txt", "Événement", 460, "w", True)])
 
     def _build_stats_tab(self, tab):
+        bar_row = ttk.Frame(tab)
+        bar_row.pack(fill="x")
+        ttk.Label(bar_row, text="Tendance:").pack(side="left")
+        self.var_trend = tk.StringVar(self, "7")
+        for value, text in (("7", "7 jours"), ("30", "30 jours"), ("heure", "Par heure du jour")):
+            ttk.Radiobutton(bar_row, text=text, value=value, variable=self.var_trend,
+                            command=lambda: self._render_stats(self.vm)).pack(side="left", padx=(8, 0))
+        self.chart = BarChart(tab, height=130)
+        self.chart.pack(fill="x", pady=(4, 2))
+        self.lbl_trend = ttk.Label(tab, text="", style="Muted.TLabel", wraplength=900, justify="left")
+        self.lbl_trend.pack(fill="x", pady=(0, 6))
         self.tree_stats = make_tree(tab, [
             ("mac", "Noeud", 60, "center", False), ("nom", "Nom", 150, "w", False),
             ("cnt", "Fautes", 55, "center", False), ("dv", "Depuis la visite", 105, "center", False),
@@ -996,6 +1012,9 @@ class App(tk.Tk):
             self.lbl_target.configure(text="Automate (IP) :")
 
     # ------------------------------------------------------------------ options (menu Options)
+    def _on_option_flash(self):
+        self.prefs.set("flash", bool(self.var_flash.get()))
+
     def _on_option_sound(self):
         self.prefs.set("sound", bool(self.var_sound.get()))
 
@@ -1157,6 +1176,8 @@ class App(tk.Tk):
             self._toast(f"⚠ Nouvelle faute: noeud {nodes}", "err", 10000)
             if self.var_sound.get():
                 self._alert()
+            if self.var_flash.get():
+                power.flash_taskbar(self.winfo_id())
         self._render(self.vm)
 
     def _alert(self):
@@ -1445,6 +1466,31 @@ class App(tk.Tk):
             format_duration(r.avg), format_duration(r.total),
             format_dt(r.last_on) if r.last_on else "—"), ("ok",)) for r in rows]
         sync_tree(self.tree_stats, items)
+        self._render_trend(vm)
+
+    def _render_trend(self, vm):
+        """Histogramme des fautes (par jour ou par heure) et noeuds les plus fréquents sur la même période."""
+        occ = fault_occurrences(vm, self.tracker.events)
+        mode = self.var_trend.get()
+        p = self.pal
+        colors = {"bg": p["field_bg"], "fg": p["fg"], "bar": p["info"], "muted": p["muted"], "hot": p["fault"]}
+        since = None
+        if mode == "heure":
+            data = [(f"{h}h", n) for h, n in enumerate(trend_by_hour(occ))]
+            title = "Fautes par heure de la journée (tout l'historique disponible)"
+        else:
+            days = int(mode)
+            series = trend_by_day(occ, days)
+            jours = ("lun", "mar", "mer", "jeu", "ven", "sam", "dim")
+            data = [(d.strftime("%d/%m") if days > 7 else f"{jours[d.weekday()]} {d.day}", n) for d, n in series]
+            since = datetime.combine(series[0][0], datetime.min.time())
+            title = f"Fautes par jour ({days} derniers jours)"
+        self.chart.set(data, title, colors)
+        worst = worst_nodes(occ, since)
+        names = [f"noeud {m} ({self.cfg.node_name(m)}) ×{n}" for m, n in worst]
+        self.lbl_trend.configure(text=("Les plus fréquents: " + ", ".join(names)) if names else
+                                 "Les tendances se construisent avec le journal de l'automate et les événements enregistrés pendant "
+                                 "les connexions.")
 
     def _render_diag(self, vm):
         hints = diagnose(vm, session_events=self.tracker.events) if vm else []

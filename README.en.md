@@ -91,7 +91,7 @@ DNET Tool behaves like a classic Windows application: menu bar, toolbar, site pa
 | **Édition** (Edit) | Copy the summary, add an intervention note, save a visit, rename / move / delete, search a site, **Site settings…** |
 | **Affichage** (View) | Site panel, dark theme, tab selection (`Ctrl+1` to `Ctrl+9`), clear the session |
 | **Connexion** (Connection) | Connect / Disconnect (`F5`), reset the counters, connection settings |
-| **Options** | **My company (logo and contact details for PDF reports)**, sound alert, keep the PC awake, allow the counters reset, **updates at startup**, prereleases |
+| **Options** | **My company (logo and contact details for PDF reports)**, sound alert, **taskbar flashing**, keep the PC awake, allow the counters reset, **updates at startup**, prereleases |
 | **Aide** (Help) | PLC standard installation guide, release notes, report a problem, **Check for updates…**, **Copy support info**, logs folder, **About** |
 
 ## What you can do
@@ -105,7 +105,7 @@ DNET Tool behaves like a classic Windows application: menu bar, toolbar, site pa
 | **See the whole network** | An 8×8 **map** of all 64 addresses colored by state; click a cell for the details. |
 | **Monitor overnight** | Leave the laptop connected: the **Session** log is saved per site, a node that **drops three times in an hour** is flagged as intermittent, and Windows is kept from going to sleep (switchable). |
 | **Organize clients and sites** | **Folders and sub-folders**, search, move / rename / delete. Each site keeps its settings, **node names and descriptions**, **notes** and its own history. Everything is remembered automatically. |
-| **Keep a history** | Dated intervention notes and saved **visits** (a snapshot of the network and counters); the Statistics tab shows the change since your last visit. |
+| **Keep a history** | Dated intervention notes and saved **visits** (a snapshot of the network and counters); the Statistics tab shows the change since your last visit and a **fault histogram** per day or per hour. |
 | **Back up and restore** | A copy of everything is made **automatically every day** (14 kept); **Back up all sites…** and **Restore…** move it to another PC without overwriting anything. |
 | **Trust the times** | If the PLC clock was never set (times like 1998-01-01), the tool says so instead of showing a 29-year fault, and warns when it differs from your laptop's. |
 | **Understand the scanner** | Every `StatusRegister` bit explained; `DnetPowerDetect` is shown as read, marked *to be validated*. |
