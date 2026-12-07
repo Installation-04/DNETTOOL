@@ -793,3 +793,55 @@ def test_company_menu_entry_exists(real_app):
     labels = [real_app.menu_options.entrycget(i, "label") for i in range(real_app.menu_options.index("end") + 1)
               if real_app.menu_options.type(i) == "command"]
     assert "Mon entreprise (rapports PDF)…" in labels
+
+
+# ============================================================ tendances et clignotement
+def test_stats_trend_chart_and_modes(app):
+    _pump(app, 0.3)
+    assert app.chart.title.startswith("Fautes par jour (7")
+    assert len(app.chart.data) == 7
+    app.var_trend.set("30")
+    app._render_stats(app.vm)
+    assert len(app.chart.data) == 30 and "30 derniers jours" in app.chart.title
+    app.var_trend.set("heure")
+    app._render_stats(app.vm)
+    assert len(app.chart.data) == 24 and "heure" in app.chart.title
+    app.chart.update()                                    # le dessin ne plante pas, même sans données
+
+
+def test_flash_option_persists_and_flashes_on_new_fault(real_app, monkeypatch):
+    from dnet_diag import power
+    a = real_app
+    calls = []
+    monkeypatch.setattr(power, "flash_taskbar", lambda hwnd, count=5: calls.append(hwnd) or True)
+    a.menu_options.invoke(menu_index(a.menu_options, "Faire clignoter la barre des tâches à une nouvelle faute"))
+    assert Preferences(a.prefs_ref.dir).get("flash") is False
+    a.menu_options.invoke(menu_index(a.menu_options, "Faire clignoter la barre des tâches à une nouvelle faute"))
+    assert Preferences(a.prefs_ref.dir).get("flash") is True
+    a.connect()
+    _pump(a, 2.0)
+    assert not calls                                      # la faute déjà présente au départ n'est pas « nouvelle »
+    src = a.poller.source
+    orig = src.read
+
+    def fall():
+        snap = orig()
+        snap.device_status[5] = 72                        # le noeud 5 tombe
+        return snap
+    src.read = fall
+    _pump(a, 2.2)
+    assert calls, "une nouvelle faute doit faire clignoter la barre des tâches"
+    a.menu_options.invoke(menu_index(a.menu_options, "Faire clignoter la barre des tâches à une nouvelle faute"))
+    calls.clear()
+    src.read = orig
+    _pump(a, 2.2)
+    src.read = fall
+    _pump(a, 2.2)
+    assert not calls                                      # option décochée: pas de clignotement
+
+
+def test_flash_taskbar_is_noop_off_windows():
+    from dnet_diag import power
+    import sys
+    if not sys.platform.startswith("win"):
+        assert power.flash_taskbar(1234) is False

@@ -237,3 +237,40 @@ def test_tracker_reset_with_previous_events():
     assert [e.node for e in tr.events] == [6, 5]                 # le plus récent d'abord, l'événement invalide est ignoré
     tr.reset()
     assert tr.events == []
+
+
+# ------------------------------------------------------------------ tendances
+def _live(node, when, kind="apparition"):
+    from dnet_diag.analysis import LiveEvent
+    return LiveEvent(when, "PC", node, "", kind, "t")
+
+
+def test_fault_occurrences_dedupes_journal_and_session(demo_vm):
+    from dnet_diag.analysis import fault_occurrences
+    j = [e for e in demo_vm.events if e.time_on and not e.clock_suspect]
+    assert j, "la démonstration doit avoir des fautes au journal"
+    same = _live(j[0].node, j[0].time_on + timedelta(seconds=40))       # même faute vue par la session
+    other = _live(j[0].node, j[0].time_on + timedelta(minutes=30))      # une autre faute plus tard
+    occ = fault_occurrences(demo_vm, [same, other, _live(5, datetime(2026, 1, 1), kind="retour")])
+    base = fault_occurrences(demo_vm, [])
+    assert len(occ) == len(base) + 1                                    # +1 seulement: l'autre faute
+    assert occ == sorted(occ)
+
+
+def test_trend_by_day_and_hour():
+    from dnet_diag.analysis import trend_by_day, trend_by_hour
+    today = datetime(2026, 12, 7, 15, 0)
+    occ = [(today, 1), (today.replace(hour=3), 2), (today - timedelta(days=2), 1), (today - timedelta(days=40), 1)]
+    days = trend_by_day(occ, 7, today.date())
+    assert len(days) == 7 and days[-1] == (today.date(), 2) and days[-3][1] == 1 and sum(n for _d, n in days) == 3
+    hours = trend_by_hour(occ)
+    assert len(hours) == 24 and hours[15] == 3 and hours[3] == 1 and sum(hours) == 4
+
+
+def test_worst_nodes_orders_and_filters():
+    from dnet_diag.analysis import worst_nodes
+    now = datetime(2026, 12, 7)
+    occ = [(now, 9), (now, 9), (now, 4), (now - timedelta(days=30), 4), (now - timedelta(days=30), 4)]
+    assert worst_nodes(occ) == [(4, 3), (9, 2)]
+    assert worst_nodes(occ, since=now - timedelta(days=7)) == [(9, 2), (4, 1)]
+    assert worst_nodes(occ, limit=1) == [(4, 3)]

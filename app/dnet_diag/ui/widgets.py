@@ -90,3 +90,50 @@ class ScrollFrame(ttk.Frame):
         self.canvas.configure(yscrollcommand=sb.set)
         self.canvas.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
+
+
+class BarChart(tk.Canvas):
+    """Petit histogramme (barres + étiquettes) qui s'adapte à la largeur. data: [(étiquette, valeur)]."""
+
+    def __init__(self, master, height: int = 130, **kw):
+        super().__init__(master, height=height, highlightthickness=0, **kw)
+        self.data: list = []
+        self.title = ""
+        self.colors = {"bg": "#ffffff", "fg": "#000000", "bar": "#1f5fa8", "muted": "#777777", "hot": "#c62828"}
+        self.bind("<Configure>", lambda _e: self.redraw())
+
+    def set(self, data, title: str = "", colors: Optional[dict] = None):
+        self.data, self.title = list(data), title
+        if colors:
+            self.colors.update(colors)
+        self.redraw()
+
+    def redraw(self):
+        self.delete("all")
+        c = self.colors
+        self.configure(bg=c["bg"])
+        w, h = max(self.winfo_width(), 200), max(self.winfo_height(), 60)
+        self.create_text(8, 8, text=self.title, anchor="nw", fill=c["fg"])
+        if not self.data:
+            return
+        top, bottom, left = 28, h - 18, 30
+        peak = max((v for _l, v in self.data), default=0)
+        self.create_line(left, bottom, w - 8, bottom, fill=c["muted"])
+        if peak <= 0:
+            self.create_text(w // 2, (top + bottom) // 2, text="Aucune faute sur cette période.", fill=c["muted"])
+            return
+        slot = (w - 8 - left) / len(self.data)
+        bw = max(3, slot * 0.7)
+        for i, (label, value) in enumerate(self.data):
+            x0 = left + i * slot + (slot - bw) / 2
+            bh = (bottom - top) * value / peak
+            if value:
+                self.create_rectangle(x0, bottom - bh, x0 + bw, bottom, fill=c["hot"] if value == peak else c["bar"], width=0)
+                self.create_text(x0 + bw / 2, bottom - bh - 2, text=str(value), anchor="s", fill=c["fg"],
+                                 font=("TkDefaultFont", 8))
+            if len(self.data) <= 12 or i % 3 == 0 or i == len(self.data) - 1:
+                self.create_text(x0 + bw / 2, bottom + 2, text=str(label), anchor="n", fill=c["muted"],
+                                 font=("TkDefaultFont", 8))
+        self.create_text(left - 4, top, text=str(peak), anchor="e", fill=c["muted"], font=("TkDefaultFont", 8))
+        self.create_text(left - 4, bottom, text="0", anchor="e", fill=c["muted"], font=("TkDefaultFont", 8))
+
