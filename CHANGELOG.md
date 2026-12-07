@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.3] - 2026-12-07
+
 - **Tendances**: l'onglet **Statistiques** affiche un histogramme des fautes **par jour** (7 ou 30 jours) ou **par heure du jour** (pour repérer le quart de travail ou le démarrage qui pose problème), et les noeuds les plus fréquents de la période. Il se construit avec le journal de l'automate (heures fiables) et les événements enregistrés pendant les connexions, sans compter deux fois la même faute.
 - **Alerte visuelle**: **Options ▸ Faire clignoter la barre des tâches à une nouvelle faute** (activé par défaut, Windows) pour repérer l'application quand elle est cachée derrière une autre fenêtre.
 
