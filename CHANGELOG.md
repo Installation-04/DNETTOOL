@@ -4,6 +4,13 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.4] - 2026-12-07
+
+- **Choix du port COM en mode série**: la barre d'outils et les réglages du site proposent une **liste des ports série détectés** (ex. « COM3 — USB Serial Port », triés COM2 avant COM10), relue à chaque ouverture de la liste, avec un bouton **Actualiser** (↻) pour un adaptateur USB-série branché après le démarrage. Le nom du port reste modifiable à la main.
+
+- **Pièces jointes** dans l'historique: l'onglet **Historique** permet de **joindre des photos et des fichiers** (schéma, PDF…) à une note d'intervention (8 par note, 15 Mo chacune). Les photos sont réduites à 1600 px. **Pièces jointes ▾** les ouvre ou les retire; les photos des 8 notes récentes sont incluses dans le **rapport PDF**.
+- **Sauvegarde complète en .zip**: **Sauvegarder tous les sites…** crée par défaut un `.zip` qui contient la base **et** les pièces jointes; **Restaurer** lit le `.zip` (ou l'ancien `.json`, sans pièces jointes) dans un nouveau dossier, sans rien écraser.
+
 ## [0.2.0-beta.3] - 2026-12-07
 
 - **Tendances**: l'onglet **Statistiques** affiche un histogramme des fautes **par jour** (7 ou 30 jours) ou **par heure du jour** (pour repérer le quart de travail ou le démarrage qui pose problème), et les noeuds les plus fréquents de la période. Il se construit avec le journal de l'automate (heures fiables) et les événements enregistrés pendant les connexions, sans compter deux fois la même faute.

@@ -180,7 +180,7 @@ def _p(text) -> str:
 
 
 def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None, branding: Optional[dict] = None,
-               last_visit: Optional[dict] = None):
+               last_visit: Optional[dict] = None, attachments_root: Optional[Path] = None):
     """branding: {name, contact, logo} (en-tête et pied de page); last_visit: visite enregistrée pour la comparaison."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
@@ -270,6 +270,10 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None, brandi
         el.append(Paragraph("Notes d'intervention récentes", h2))
         for e in sorted(interventions, key=lambda e: e["when"], reverse=True)[:8]:
             el.append(Paragraph(f"<b>{_p(e['when'][:16])}</b> - {_p(e['text'])}", small))
+            el += _note_photos(e, attachments_root, mm, small)
+            others = [a["name"] for a in e.get("attachments", []) if not str(a.get("file", "")).lower().endswith((".jpg", ".jpeg", ".png"))]
+            if others:
+                el.append(Paragraph("Fichiers joints (non inclus): " + _p(", ".join(others)), small))
             el.append(Spacer(1, 2))
 
     if last_visit:
@@ -287,6 +291,39 @@ def pdf_report(path, vm: ViewModel, interventions: Optional[list] = None, brandi
         el.append(Paragraph("Journal vide.", body))
     build()
 
+
+
+def _note_photos(note: dict, root, mm, small) -> list:
+    """Photos jointes à une note (4 au plus, en rangée) pour le rapport PDF; les fichiers manquants sont ignorés."""
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image, Table, TableStyle
+    if root is None:
+        return []
+    imgs = []
+    for att in note.get("attachments", []):
+        from .profiles import ProfileStore
+        try:
+            f = Path(root) / ProfileStore.safe_relative(att.get("file", ""))
+        except ValueError:
+            continue
+        if f.suffix.lower() not in (".jpg", ".jpeg", ".png") or not f.is_file():
+            continue
+        try:
+            iw, ih = ImageReader(str(f)).getSize()
+        except Exception:
+            continue
+        w = 42 * mm
+        h = min(w * ih / iw, 55 * mm)
+        imgs.append(Image(str(f), width=h * iw / ih, height=h))
+        if len(imgs) == 4:
+            break
+    if not imgs:
+        return []
+    t = Table([imgs])
+    t.hAlign = "LEFT"
+    t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    return [t]
 
 
 def _footer(company: str):

@@ -845,3 +845,121 @@ def test_flash_taskbar_is_noop_off_windows():
     import sys
     if not sys.platform.startswith("win"):
         assert power.flash_taskbar(1234) is False
+
+
+# ============================================================ pièces jointes
+def test_attach_photo_to_note_and_open_remove(real_app, monkeypatch, tmp_path):
+    from PIL import Image
+    from dnet_diag.ui import app as app_mod
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.add_note("Câble remplacé")
+    a.select_tab("Historique")
+    _pump(a, 0.3)
+    a.attach_to_note([str(tmp_path / "absent.png")])                      # aucune note sélectionnée: rien ne plante
+    row = a.tree_history.get_children()[0]
+    a.tree_history.selection_set(row)
+    photo = tmp_path / "photo.jpg"
+    Image.new("RGB", (2400, 1800), (5, 5, 5)).save(photo)
+    a.attach_to_note([str(photo), str(tmp_path / "absent.png")])         # une bonne, une introuvable
+    notes = a.store_ref.interventions(a.site_id)
+    assert len(notes[0]["attachments"]) == 1
+    txt = a.tree_history.item(a.tree_history.get_children()[0], "values")[2]
+    assert "1 pièce jointe" in txt
+    assert "photo.jpg" in a.txt_history.get()
+    opened = []
+    monkeypatch.setattr("dnet_diag.ui.updates.open_folder", lambda p: opened.append(str(p)))
+    a.open_attachment(notes[0]["attachments"][0])
+    assert opened and opened[0].endswith(".jpg")
+    monkeypatch.setattr(app_mod, "ask_yes_no", lambda *args, **k: True)
+    a.remove_attachment(0, notes[0]["attachments"][0])
+    assert not a.store_ref.interventions(a.site_id)[0]["attachments"]
+
+
+def test_backup_dialog_defaults_to_zip_with_attachments(real_app, monkeypatch, tmp_path):
+    from PIL import Image
+    from tkinter import filedialog
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", plc_ip="1.1.1.1")
+    a.add_note("n")
+    photo = tmp_path / "p.png"
+    Image.new("RGB", (100, 100)).save(photo)
+    a.store_ref.add_attachment(a.site_id, 0, photo)
+    target = tmp_path / "sauvegarde.zip"
+    seen = {}
+    monkeypatch.setattr(filedialog, "asksaveasfilename", lambda **k: seen.update(k) or str(target))
+    a.backup_all()
+    assert seen["defaultextension"] == ".zip" and target.is_file()
+    import zipfile
+    assert any(n.startswith("pieces_jointes/") for n in zipfile.ZipFile(target).namelist())
+
+
+# ============================================================ choix du port COM (mode série)
+def _fake_ports(monkeypatch, ports):
+    from dnet_diag import serial_ports
+    monkeypatch.setattr(serial_ports, "list_ports", lambda: [serial_ports.PortInfo(d, desc) for d, desc in ports])
+
+
+def test_toolbar_shows_port_list_in_serial_mode(real_app, monkeypatch):
+    a = real_app
+    _fake_ports(monkeypatch, [("COM3", "USB Serial Port (COM3)"), ("COM11", "Prolific USB-to-Serial")])
+    assert a.ip_entry.winfo_manager() == "pack" and a.port_combo.winfo_manager() == ""     # Ethernet: champ IP
+    a.apply_client_settings("ACME", "", "", "", comm="serial", serial_port="COM3", baud=19200)
+    _pump(a, 0.2)
+    assert a.port_combo.winfo_manager() == "pack" and a.ip_entry.winfo_manager() == ""
+    assert list(a.port_combo.cget("values")) == ["COM3 — USB Serial Port", "COM11 — Prolific USB-to-Serial"]
+    assert a.ip_var.get() == "COM3" and "Port série" in a.lbl_target.cget("text")
+    a.port_combo.set("COM11 — Prolific USB-to-Serial")
+    a.port_combo.event_generate("<<ComboboxSelected>>")
+    assert a.ip_var.get() == "COM11"                                  # seul le nom du port est gardé
+    a.apply_client_settings("ACME", "", "", "", comm="ethernet", plc_ip="1.2.3.4")
+    assert a.ip_entry.winfo_manager() == "pack" and a.port_combo.winfo_manager() == ""
+
+
+def test_connect_uses_device_even_if_label_was_typed(real_app, monkeypatch):
+    a = real_app
+    _fake_ports(monkeypatch, [("COM7", "Adaptateur")])
+    a.apply_client_settings("ACME", "", "", "", comm="serial", serial_port="COM1", baud=9600)
+    seen = []
+
+    a.source_factory = None
+    monkeypatch.setattr(app_mod_plc(), "PLCSource", lambda cfg, ip: (seen.append(ip), DemoSource(demo_config()))[1])
+    a.ip_var.set("COM7 — Adaptateur")
+    a.connect()
+    assert seen == ["COM7"] and a.cfg.serial_port == "COM7"
+    a.disconnect()
+
+
+def app_mod_plc():
+    from dnet_diag.ui import app as app_mod
+    return app_mod
+
+
+def test_refresh_button_reports_ports(real_app, monkeypatch):
+    a = real_app
+    a.apply_client_settings("ACME", "", "", "", comm="serial", serial_port="", baud=19200)
+    _fake_ports(monkeypatch, [])
+    a._refresh_ports_clicked()
+    assert "Aucun port série détecté" in a.lbl_msg.cget("text")
+    _fake_ports(monkeypatch, [("COM5", "x"), ("COM6", "y")])
+    a._refresh_ports_clicked()
+    assert "2 ports série détectés" in a.lbl_msg.cget("text") and "COM5, COM6" in a.lbl_msg.cget("text")
+
+
+def test_settings_dialog_port_list_and_saves_device(real_app, monkeypatch):
+    a = real_app
+    _fake_ports(monkeypatch, [("COM3", "USB Serial Port (COM3)")])
+    a.apply_client_settings("ACME", "", "", "", comm="serial", serial_port="", baud=19200)
+    a.open_client_dialog(tab=1)
+    _pump(a, 0.2)
+    dlg = a.settings_dialog if hasattr(a, "settings_dialog") else [w for w in a.winfo_children() if w.winfo_class() == "Toplevel"][-1]
+    assert list(dlg.e_port.cget("values")) == ["COM3 — USB Serial Port"]
+    assert "1 port détecté" in dlg.lbl_ports.cget("text")
+    dlg.e_port.set("COM3 — USB Serial Port")                         # choix dans la liste
+    assert dlg.values()["serial_port"] == "COM3"
+    dlg.e_port.set("COM42")                                          # saisie libre toujours possible
+    assert dlg.values()["serial_port"] == "COM42"
+    _fake_ports(monkeypatch, [])
+    dlg.refresh_ports()
+    assert "Aucun port série détecté" in dlg.lbl_ports.cget("text")
+    dlg.destroy()
