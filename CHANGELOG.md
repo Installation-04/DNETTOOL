@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+- **Choix du port COM en mode série**: la barre d'outils et les réglages du site proposent une **liste des ports série détectés** (ex. « COM3 — USB Serial Port », triés COM2 avant COM10), relue à chaque ouverture de la liste, avec un bouton **Actualiser** (↻) pour un adaptateur USB-série branché après le démarrage. Le nom du port reste modifiable à la main.
+
 - **Pièces jointes** dans l'historique: l'onglet **Historique** permet de **joindre des photos et des fichiers** (schéma, PDF…) à une note d'intervention (8 par note, 15 Mo chacune). Les photos sont réduites à 1600 px. **Pièces jointes ▾** les ouvre ou les retire; les photos des 8 notes récentes sont incluses dans le **rapport PDF**.
 - **Sauvegarde complète en .zip**: **Sauvegarder tous les sites…** crée par défaut un `.zip` qui contient la base **et** les pièces jointes; **Restaurer** lit le `.zip` (ou l'ancien `.json`, sans pièces jointes) dans un nouveau dossier, sans rien écraser.
 

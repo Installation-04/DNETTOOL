@@ -13,7 +13,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 from typing import Optional
 
-from .. import APP_NAME, REPO_URL, __version__, applog, power, updater
+from .. import APP_NAME, REPO_URL, __version__, applog, power, serial_ports, updater
 from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, detected_nodes,
                         diagnose, event_to_dict, fault_occurrences, make_snapshot, network_map, node_stats,
                         trend_by_day, trend_by_hour, worst_nodes)
@@ -287,8 +287,15 @@ class App(tk.Tk):
         ttk.Separator(bar_, orient="vertical").pack(side="left", fill="y", padx=8)
         self.lbl_target = ttk.Label(bar_, text="")
         self.lbl_target.pack(side="left", padx=(0, 4))
-        self.ip_entry = ttk.Entry(bar_, textvariable=self.ip_var, width=18, state="disabled" if self.demo else "normal")
-        self.ip_entry.pack(side="left")
+        self.target_holder = ttk.Frame(bar_)
+        self.target_holder.pack(side="left")
+        self.ip_entry = ttk.Entry(self.target_holder, textvariable=self.ip_var, width=18,
+                                  state="disabled" if self.demo else "normal")
+        # Mode série: liste des ports COM détectés (modifiable: on peut aussi taper le nom du port)
+        self.port_combo = ttk.Combobox(self.target_holder, textvariable=self.ip_var, width=24,
+                                       postcommand=self._fill_port_list)
+        self.port_combo.bind("<<ComboboxSelected>>", self._on_port_selected)
+        self.btn_ports = ttk.Button(self.target_holder, text="↻", width=3, command=self._refresh_ports_clicked)
         self._refresh_target_label()
         ttk.Separator(bar_, orient="vertical").pack(side="left", fill="y", padx=8)
         self.btn_settings = ttk.Button(bar_, text="Réglages…", command=self.open_client_dialog)
@@ -1009,12 +1016,37 @@ class App(tk.Tk):
         return self.cfg.serial_port if self.cfg.is_serial else self.cfg.plc_ip
 
     def _refresh_target_label(self):
+        serial_mode = self.cfg.is_serial and not self.demo
+        for w in (self.ip_entry, self.port_combo, self.btn_ports):
+            w.pack_forget()
+        if serial_mode:
+            self.port_combo.pack(side="left")
+            self.btn_ports.pack(side="left", padx=(2, 0))
+            self._fill_port_list()
+        else:
+            self.ip_entry.pack(side="left")
         if self.demo:
             self.lbl_target.configure(text="Automate :")
         elif self.cfg.is_serial:
             self.lbl_target.configure(text=f"Port série ({self.cfg.baud} bauds) :")
         else:
             self.lbl_target.configure(text="Automate (IP) :")
+
+    def _fill_port_list(self):
+        """Ports série détectés, relus à chaque ouverture de la liste (adaptateur USB branché après le démarrage)."""
+        self._detected_ports = serial_ports.list_ports()
+        self.port_combo.configure(values=serial_ports.labels(self._detected_ports))
+
+    def _on_port_selected(self, _event=None):
+        """Garde seulement le nom du port (« COM3 ») dans le champ, la description reste dans la liste."""
+        self.ip_var.set(serial_ports.device_from_text(self.ip_var.get()))
+
+    def _refresh_ports_clicked(self):
+        self._fill_port_list()
+        n = len(self._detected_ports)
+        self._toast(f"{n} port{'s' if n > 1 else ''} série détecté{'s' if n > 1 else ''}: "
+                    + ", ".join(p.device for p in self._detected_ports) if n else
+                    "Aucun port série détecté: brancher l'adaptateur USB-série puis réessayer.", "ok" if n else "warn")
 
     # ------------------------------------------------------------------ options (menu Options)
     def _on_option_flash(self):
@@ -1078,6 +1110,8 @@ class App(tk.Tk):
             src = DemoSource(self.cfg)
         else:
             ip = self.ip_var.get().strip()
+            if ip and self.cfg.is_serial:
+                ip = serial_ports.device_from_text(ip)
             if ip:
                 if self.cfg.is_serial:
                     self.cfg.serial_port = ip

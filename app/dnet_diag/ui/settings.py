@@ -4,6 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
+from .. import serial_ports
 from ..config import format_node_entries, format_scan_list
 from .widgets import ReadOnlyText
 
@@ -72,9 +73,15 @@ class SettingsDialog(tk.Toplevel):
         ser.grid(row=2, column=0, columnspan=2, sticky="ew", pady=4)
         ser.columnconfigure(1, weight=1)
         ttk.Label(ser, text="Port :").grid(row=0, column=0, sticky="w", pady=3)
-        self.e_port = ttk.Entry(ser, width=14)
-        self.e_port.grid(row=0, column=1, sticky="w", pady=3)
-        self.e_port.insert(0, c.serial_port)
+        prow = ttk.Frame(ser)
+        prow.grid(row=0, column=1, sticky="w", pady=3)
+        self.e_port = ttk.Combobox(prow, width=34, postcommand=self._fill_ports)     # modifiable: on peut taper un port
+        self.e_port.pack(side="left")
+        self.e_port.set(c.serial_port)
+        self.btn_ports = ttk.Button(prow, text="Actualiser", command=self.refresh_ports)
+        self.btn_ports.pack(side="left", padx=6)
+        self.lbl_ports = ttk.Label(ser, text="", style="Muted.TLabel")
+        self.lbl_ports.grid(row=2, column=1, sticky="w")
         ttk.Label(ser, text="Baud rate / parité :").grid(row=1, column=0, sticky="w", pady=3)
         row = ttk.Frame(ser)
         row.grid(row=1, column=1, sticky="w")
@@ -87,7 +94,8 @@ class SettingsDialog(tk.Toplevel):
         self.cb_crc = ttk.Combobox(row, values=["BCC", "CRC"], width=6, state="readonly")
         self.cb_crc.set("CRC" if c.df1_crc else "BCC")
         self.cb_crc.pack(side="left")
-        self._serial_widgets = (self.e_port, self.cb_baud, self.cb_par, self.cb_crc)
+        self._serial_widgets = (self.e_port, self.btn_ports, self.cb_baud, self.cb_par, self.cb_crc)
+        self.refresh_ports()
         self._eth_widgets = (self.e_ip, self.e_slot)
         misc = ttk.LabelFrame(k, text="Automate", padding=8)
         misc.grid(row=3, column=0, columnspan=2, sticky="ew", pady=4)
@@ -169,10 +177,25 @@ class SettingsDialog(tk.Toplevel):
         for w in self._eth_widgets:
             w.configure(state="disabled" if serial else "normal")
         for w in self._serial_widgets:
-            if isinstance(w, ttk.Combobox):
+            if w is self.e_port:                         # liste modifiable (on peut aussi taper le port)
+                w.configure(state="normal" if serial else "disabled")
+            elif isinstance(w, ttk.Combobox):
                 w.configure(state="readonly" if serial else "disabled")
             else:
                 w.configure(state="normal" if serial else "disabled")
+
+    def _fill_ports(self):
+        """Remplit la liste au moment de l'ouvrir: un adaptateur USB branché depuis l'ouverture apparaît."""
+        self._ports = serial_ports.list_ports()
+        self.e_port.configure(values=serial_ports.labels(self._ports))
+
+    def refresh_ports(self):
+        """Relit les ports du poste et l'indique sous la liste; garde ce qui est déjà saisi."""
+        self._fill_ports()
+        n = len(self._ports)
+        self.lbl_ports.configure(text=(f"{n} port{'s' if n > 1 else ''} détecté{'s' if n > 1 else ''}. "
+                                       "Tu peux aussi taper le nom du port." if n else
+                                       "Aucun port série détecté: brancher l'adaptateur USB-série puis « Actualiser »."))
 
     def select_tab(self, index: int):
         try:
@@ -183,7 +206,7 @@ class SettingsDialog(tk.Toplevel):
     def values(self) -> dict:
         return dict(client=self.e_client.get(), site=self.e_site.get(), names_text=self.t_names.get(),
                     scan_text=self.e_scan.get(), notes=self.t_notes.get(), comm=self.var_comm.get(),
-                    plc_ip=self.e_ip.get(), cpu_slot=self.e_slot.get(), serial_port=self.e_port.get(),
+                    plc_ip=self.e_ip.get(), cpu_slot=self.e_slot.get(), serial_port=serial_ports.device_from_text(self.e_port.get()),
                     baud=self.cb_baud.get(), parity=self.cb_par.get(), df1_crc=(self.cb_crc.get() == "CRC"),
                     scanner=self.e_scanner.get(), program_scope=self.e_prog.get(), poll_ms=self.e_poll.get(),
                     write_enabled=bool(self.var_write.get()), keep_awake=bool(self.var_awake.get()))
