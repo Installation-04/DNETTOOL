@@ -141,6 +141,8 @@ class SettingsDialog(tk.Toplevel):
         n.rowconfigure(4, weight=1)
         ttk.Label(n, text="Format :  16 = VFD convoyeur 2 | PowerFlex 525, moteur 5 HP, local B",
                   style="Muted.TLabel").grid(row=5, column=0, sticky="w")
+        self.btn_eds = ttk.Button(n, text="Importer un fichier EDS…", command=self.import_eds)
+        self.btn_eds.grid(row=6, column=0, sticky="w", pady=(8, 0))
 
         # ---- Options
         o = ttk.Frame(self.nb, padding=14)
@@ -171,6 +173,36 @@ class SettingsDialog(tk.Toplevel):
         self.btn_ok.pack(side="right")
         self.select_tab(tab)
         self.lift()
+
+    def import_eds(self, path: str = "", mac: int = -1):
+        """Lit un .eds et complète le nom/la description du noeud choisi (sans écraser ce qui est saisi)."""
+        from tkinter import filedialog
+        from .. import eds
+        from .dialogs import StringDialog
+        if not path:
+            path = filedialog.askopenfilename(
+                parent=self, title="Importer un fichier EDS",
+                filetypes=[("Fichier EDS", "*.eds"), ("Tous les fichiers", "*.*")])
+        if not path:
+            return
+        try:
+            dev = eds.parse_eds(path)
+        except ValueError as e:
+            self.msg.configure(text=f"EDS: {e}")
+            return
+        if mac < 0:
+            dlg = StringDialog(self, "Importer un EDS", f"{dev.name or dev.vendor}\nPour quelle adresse (0 à 63) ?")
+            self.wait_window(dlg)
+            try:
+                mac = int((dlg.result or "").strip())
+            except ValueError:
+                self.msg.configure(text="Adresse invalide: entrer un nombre de 0 à 63.")
+                return
+            if not 0 <= mac <= 63:
+                self.msg.configure(text=f"Adresse {mac} hors de 0 à 63.")
+                return
+        self.t_names.set(eds.merge_into_entries(self.t_names.get(), mac, dev))
+        self.msg.configure(text=f"Noeud {mac}: « {dev.name} » importé depuis l'EDS. Vérifier puis OK.")
 
     def _toggle_comm(self):
         serial = self.var_comm.get() == "serial"

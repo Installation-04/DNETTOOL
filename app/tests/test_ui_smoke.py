@@ -281,6 +281,21 @@ def test_settings_dialog_tabs_and_apply(real_app):
     assert not d.winfo_exists()
 
 
+def test_settings_dialog_import_eds(real_app, tmp_path):
+    a = real_app
+    a.open_client_dialog()
+    _pump(a, 0.4)
+    d = a.client_win
+    f = tmp_path / "x.eds"
+    f.write_text('[Device]\n VendName = "ACME";\n ProdName = "Drive 9";\n', encoding="utf-8")
+    d.t_names.set("16 = Convoyeur")
+    d.import_eds(str(f), 16)
+    assert d.t_names.get().strip() == "16 = Convoyeur | ACME"
+    d.import_eds(str(f), 4)
+    assert "4 = Drive 9 | ACME" in d.t_names.get()
+    d.destroy()
+
+
 def test_settings_dialog_rejects_bad_input_and_keeps_open(real_app):
     a = real_app
     a.open_client_dialog()
