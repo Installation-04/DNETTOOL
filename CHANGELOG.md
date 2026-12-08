@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+- **Interface en anglais, phase 1**: **Options ▸ Langue** permet de choisir Français ou English (appliqué au prochain démarrage; le français reste par défaut). Cette première phase traduit les **menus, la barre d'outils, les onglets et l'état de connexion**. Le reste (dialogues, rapports PDF, messages) est encore en français et sera traduit dans les versions suivantes.
+
 ## [0.2.0-beta.5] - 2026-12-08
 
 - **Import d'un fichier EDS**: dans les réglages du site, onglet **Noeuds**, **Importer un fichier EDS…** lit la section `[Device]` (ProdName, Catalog, VendName, ProdTypeStr, révision) et complète le nom et la description du noeud choisi, sans écraser ce qui est déjà saisi.
