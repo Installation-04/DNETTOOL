@@ -13,7 +13,8 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 from typing import Optional
 
-from .. import APP_NAME, REPO_URL, __version__, applog, power, serial_ports, updater
+from .. import APP_NAME, REPO_URL, __version__, applog, i18n, power, serial_ports, updater
+from ..i18n import tr
 from ..analysis import (SessionTracker, bar, clock_issue, delta_since, describe_snapshot, detected_nodes,
                         diagnose, event_to_dict, fault_occurrences, make_snapshot, network_map, node_stats,
                         trend_by_day, trend_by_hour, worst_nodes)
@@ -140,97 +141,103 @@ class App(tk.Tk):
         self.menubar = m
 
         f = self.menu_file = tk.Menu(m, tearoff=0)
-        m.add_cascade(label="Fichier", menu=f, underline=0)
-        f.add_command(label="Nouveau site…", accelerator="Ctrl+N", command=self.new_site)
-        f.add_command(label="Nouveau dossier…", accelerator="Ctrl+Maj+N", command=self.new_folder)
+        m.add_cascade(label=tr("Fichier"), menu=f, underline=0)
+        f.add_command(label=tr("Nouveau site…"), accelerator="Ctrl+N", command=self.new_site)
+        f.add_command(label=tr("Nouveau dossier…"), accelerator="Ctrl+Maj+N", command=self.new_folder)
         f.add_separator()
-        f.add_command(label="Importer les réglages d'un site…", command=self.import_settings)
-        f.add_command(label="Exporter les réglages de ce site…", command=self.export_settings)
+        f.add_command(label=tr("Importer les réglages d'un site…"), command=self.import_settings)
+        f.add_command(label=tr("Exporter les réglages de ce site…"), command=self.export_settings)
         f.add_separator()
         ex = self.menu_export = tk.Menu(f, tearoff=0)
-        f.add_cascade(label="Exporter", menu=ex)
-        ex.add_command(label="Journal des fautes (CSV)…", command=self.export_journal)
-        ex.add_command(label="Compteurs (CSV)…", command=self.export_counters)
-        ex.add_command(label="Événements de la session (CSV)…", command=self.export_session)
-        ex.add_command(label="Statistiques par noeud (CSV)…", command=self.export_stats)
-        ex.add_command(label="Historique du site (CSV)…", command=self.export_history)
+        f.add_cascade(label=tr("Exporter"), menu=ex)
+        ex.add_command(label=tr("Journal des fautes (CSV)…"), command=self.export_journal)
+        ex.add_command(label=tr("Compteurs (CSV)…"), command=self.export_counters)
+        ex.add_command(label=tr("Événements de la session (CSV)…"), command=self.export_session)
+        ex.add_command(label=tr("Statistiques par noeud (CSV)…"), command=self.export_stats)
+        ex.add_command(label=tr("Historique du site (CSV)…"), command=self.export_history)
         ex.add_separator()
-        ex.add_command(label="Tout exporter en CSV dans un dossier…", command=self.export_all)
-        f.add_command(label="Rapport PDF…", accelerator="Ctrl+P", command=self.export_pdf)
+        ex.add_command(label=tr("Tout exporter en CSV dans un dossier…"), command=self.export_all)
+        f.add_command(label=tr("Rapport PDF…"), accelerator="Ctrl+P", command=self.export_pdf)
         f.add_separator()
-        f.add_command(label="Sauvegarder tous les sites…", command=self.backup_all)
-        f.add_command(label="Restaurer une sauvegarde…", command=self.restore_all)
-        f.add_command(label="Ouvrir le dossier des sauvegardes automatiques", command=self.open_backups_folder)
+        f.add_command(label=tr("Sauvegarder tous les sites…"), command=self.backup_all)
+        f.add_command(label=tr("Restaurer une sauvegarde…"), command=self.restore_all)
+        f.add_command(label=tr("Ouvrir le dossier des sauvegardes automatiques"), command=self.open_backups_folder)
         f.add_separator()
-        f.add_command(label="Quitter", accelerator="Alt+F4", command=self._on_close)
+        f.add_command(label=tr("Quitter"), accelerator="Alt+F4", command=self._on_close)
 
         e = self.menu_edit = tk.Menu(m, tearoff=0)
-        m.add_cascade(label="Édition", menu=e, underline=0)
-        e.add_command(label="Copier le résumé", accelerator="Ctrl+Maj+C", command=self.copy_summary)
+        m.add_cascade(label=tr("Édition"), menu=e, underline=0)
+        e.add_command(label=tr("Copier le résumé"), accelerator="Ctrl+Maj+C", command=self.copy_summary)
         e.add_separator()
-        e.add_command(label="Ajouter une note d'intervention…", command=self.add_note)
-        e.add_command(label="Enregistrer l'état actuel (visite)…", command=self.save_visit)
+        e.add_command(label=tr("Ajouter une note d'intervention…"), command=self.add_note)
+        e.add_command(label=tr("Enregistrer l'état actuel (visite)…"), command=self.save_visit)
         e.add_separator()
-        e.add_command(label="Renommer…", accelerator="F2", command=self.rename_selected)
-        e.add_command(label="Déplacer vers…", command=self.move_selected)
-        e.add_command(label="Supprimer…", accelerator="Suppr", command=self.delete_selected)
+        e.add_command(label=tr("Renommer…"), accelerator="F2", command=self.rename_selected)
+        e.add_command(label=tr("Déplacer vers…"), command=self.move_selected)
+        e.add_command(label=tr("Supprimer…"), accelerator="Suppr", command=self.delete_selected)
         e.add_separator()
-        e.add_command(label="Rechercher un site", accelerator="Ctrl+F", command=self.focus_search)
+        e.add_command(label=tr("Rechercher un site"), accelerator="Ctrl+F", command=self.focus_search)
         e.add_separator()
-        e.add_command(label="Réglages du site…", accelerator="Alt+Entrée", command=self.open_client_dialog)
+        e.add_command(label=tr("Réglages du site…"), accelerator="Alt+Entrée", command=self.open_client_dialog)
 
         v = self.menu_view = tk.Menu(m, tearoff=0)
-        m.add_cascade(label="Affichage", menu=v, underline=2)
-        v.add_checkbutton(label="Panneau des sites", accelerator="Ctrl+B", variable=self.var_sidebar,
+        m.add_cascade(label=tr("Affichage"), menu=v, underline=2)
+        v.add_checkbutton(label=tr("Panneau des sites"), accelerator="Ctrl+B", variable=self.var_sidebar,
                           command=self.toggle_sidebar)
-        v.add_checkbutton(label="Thème sombre", variable=self.var_dark, command=self.toggle_theme)
+        v.add_checkbutton(label=tr("Thème sombre"), variable=self.var_dark, command=self.toggle_theme)
         v.add_separator()
         tabs = self.menu_tabs = tk.Menu(v, tearoff=0)
-        v.add_cascade(label="Onglet", menu=tabs)
+        v.add_cascade(label=tr("Onglet"), menu=tabs)
         for i, name in enumerate(TAB_NAMES, 1):
             tabs.add_command(label=name, accelerator=f"Ctrl+{i}", command=lambda n=name: self.select_tab(n))
         v.add_separator()
-        v.add_command(label="Vider les événements de la session", command=self._clear_session)
+        v.add_command(label=tr("Vider les événements de la session"), command=self._clear_session)
 
         c = self.menu_conn = tk.Menu(m, tearoff=0)
-        m.add_cascade(label="Connexion", menu=c, underline=0)
-        c.add_command(label="Connecter", accelerator="F5", command=self.toggle_connect)
+        m.add_cascade(label=tr("Connexion"), menu=c, underline=0)
+        c.add_command(label=tr("Connecter"), accelerator="F5", command=self.toggle_connect)
         c.add_separator()
-        c.add_command(label="Remettre les compteurs à zéro…", command=self.reset_counters)
+        c.add_command(label=tr("Remettre les compteurs à zéro…"), command=self.reset_counters)
         c.add_separator()
-        c.add_command(label="Réglages de connexion…", command=lambda: self.open_client_dialog(tab=1))
+        c.add_command(label=tr("Réglages de connexion…"), command=lambda: self.open_client_dialog(tab=1))
 
         o = self.menu_options = tk.Menu(m, tearoff=0)
-        m.add_cascade(label="Options", menu=o, underline=0)
-        o.add_checkbutton(label="Alerte sonore à chaque nouvelle faute", variable=self.var_sound,
+        m.add_cascade(label=tr("Options"), menu=o, underline=0)
+        o.add_checkbutton(label=tr("Alerte sonore à chaque nouvelle faute"), variable=self.var_sound,
                           command=self._on_option_sound)
-        o.add_checkbutton(label="Faire clignoter la barre des tâches à une nouvelle faute", variable=self.var_flash,
+        o.add_checkbutton(label=tr("Faire clignoter la barre des tâches à une nouvelle faute"), variable=self.var_flash,
                           command=self._on_option_flash)
-        o.add_checkbutton(label="Empêcher la mise en veille du PC pendant la connexion", variable=self.var_keep_awake,
+        o.add_checkbutton(label=tr("Empêcher la mise en veille du PC pendant la connexion"), variable=self.var_keep_awake,
                           command=self._on_option_keep_awake)
-        o.add_checkbutton(label="Autoriser la remise à zéro des compteurs (ce site)", variable=self.var_write,
+        o.add_checkbutton(label=tr("Autoriser la remise à zéro des compteurs (ce site)"), variable=self.var_write,
                           command=self._on_option_write)
         o.add_separator()
-        o.add_checkbutton(label="Vérifier les mises à jour au démarrage", variable=self.var_check_updates,
+        o.add_checkbutton(label=tr("Vérifier les mises à jour au démarrage"), variable=self.var_check_updates,
                           command=self._on_option_updates)
-        o.add_checkbutton(label="Inclure les préversions", variable=self.var_prereleases,
+        o.add_checkbutton(label=tr("Inclure les préversions"), variable=self.var_prereleases,
                           command=self._on_option_prereleases)
         o.add_separator()
-        o.add_command(label="Mon entreprise (rapports PDF)…", command=self.edit_company)
-        o.add_command(label="Réglages du site…", command=self.open_client_dialog)
+        lg = self.menu_lang = tk.Menu(o, tearoff=0)
+        o.add_cascade(label=tr("Langue"), menu=lg)
+        self.var_lang = tk.StringVar(self, i18n.language())
+        for code, name in i18n.LANGUAGES.items():
+            lg.add_radiobutton(label=name, value=code, variable=self.var_lang,
+                               command=lambda c=code: self._on_language(c))
+        o.add_command(label=tr("Mon entreprise (rapports PDF)…"), command=self.edit_company)
+        o.add_command(label=tr("Réglages du site…"), command=self.open_client_dialog)
 
         a = self.menu_help = tk.Menu(m, tearoff=0)
-        m.add_cascade(label="Aide", menu=a, underline=0)
-        a.add_command(label="Guide d'installation du standard automate", command=self.open_guide)
-        a.add_command(label="Notes de version", command=lambda: webbrowser.open(f"{REPO_URL}/releases"))
-        a.add_command(label="Signaler un problème", command=lambda: webbrowser.open(f"{REPO_URL}/issues"))
+        m.add_cascade(label=tr("Aide"), menu=a, underline=0)
+        a.add_command(label=tr("Guide d'installation du standard automate"), command=self.open_guide)
+        a.add_command(label=tr("Notes de version"), command=lambda: webbrowser.open(f"{REPO_URL}/releases"))
+        a.add_command(label=tr("Signaler un problème"), command=lambda: webbrowser.open(f"{REPO_URL}/issues"))
         a.add_separator()
-        a.add_command(label="Rechercher les mises à jour…", command=self.check_updates_dialog)
+        a.add_command(label=tr("Rechercher les mises à jour…"), command=self.check_updates_dialog)
         a.add_separator()
-        a.add_command(label="Copier les infos de support", command=self.copy_support_info)
-        a.add_command(label="Ouvrir le dossier des journaux", command=self.open_logs_folder)
+        a.add_command(label=tr("Copier les infos de support"), command=self.copy_support_info)
+        a.add_command(label=tr("Ouvrir le dossier des journaux"), command=self.open_logs_folder)
         a.add_separator()
-        a.add_command(label=f"À propos de {APP_NAME}…", accelerator="F1", command=self.show_about)
+        a.add_command(label=f"{tr('À propos de')} {APP_NAME}…", accelerator="F1", command=self.show_about)
 
     def _entry_state(self, menu: tk.Menu, label: str, enabled: bool):
         try:
@@ -243,21 +250,21 @@ class App(tk.Tk):
         has_data = bool(self.vm and (self.vm.snap.connected or self.vm.stale))
         has_site = self._history_enabled()
         has_store = self.store is not None
-        for label in ("Nouveau site…", "Nouveau dossier…", "Importer les réglages d'un site…",
-                      "Sauvegarder tous les sites…", "Restaurer une sauvegarde…",
-                      "Ouvrir le dossier des sauvegardes automatiques"):
+        for label in (tr("Nouveau site…"), tr("Nouveau dossier…"), tr("Importer les réglages d'un site…"),
+                      tr("Sauvegarder tous les sites…"), tr("Restaurer une sauvegarde…"),
+                      tr("Ouvrir le dossier des sauvegardes automatiques")):
             self._entry_state(self.menu_file, label, has_store)
-        self._entry_state(self.menu_file, "Rapport PDF…", has_data)
-        for label in ("Journal des fautes (CSV)…", "Compteurs (CSV)…"):
+        self._entry_state(self.menu_file, tr("Rapport PDF…"), has_data)
+        for label in (tr("Journal des fautes (CSV)…"), tr("Compteurs (CSV)…")):
             self._entry_state(self.menu_export, label, has_data)
-        self._entry_state(self.menu_edit, "Copier le résumé", has_data)
-        self._entry_state(self.menu_edit, "Ajouter une note d'intervention…", has_site)
-        self._entry_state(self.menu_edit, "Enregistrer l'état actuel (visite)…", has_site and has_data)
-        for label in ("Renommer…", "Déplacer vers…", "Supprimer…", "Rechercher un site"):
+        self._entry_state(self.menu_edit, tr("Copier le résumé"), has_data)
+        self._entry_state(self.menu_edit, tr("Ajouter une note d'intervention…"), has_site)
+        self._entry_state(self.menu_edit, tr("Enregistrer l'état actuel (visite)…"), has_site and has_data)
+        for label in (tr("Renommer…"), tr("Déplacer vers…"), tr("Supprimer…"), tr("Rechercher un site")):
             self._entry_state(self.menu_edit, label, has_store)
         can_reset = bool(self.cfg.write_enabled and connected)
-        self._entry_state(self.menu_conn, "Remettre les compteurs à zéro…", can_reset)
-        self.menu_conn.entryconfigure(0, label="Déconnecter" if self.poller is not None else "Connecter")
+        self._entry_state(self.menu_conn, tr("Remettre les compteurs à zéro…"), can_reset)
+        self.menu_conn.entryconfigure(0, label=tr("Déconnecter") if self.poller is not None else "Connecter")
         self.btn_reset.configure(state="normal" if can_reset else "disabled")
         self.btn_pdf.configure(state="normal" if has_data else "disabled")
         self.btn_summary.configure(state="normal" if has_data else "disabled")
@@ -282,7 +289,7 @@ class App(tk.Tk):
         bar_ = ttk.Frame(self, padding=(6, 4))
         bar_.pack(side="top", fill="x")
         self.toolbar = bar_
-        self.btn_connect = ttk.Button(bar_, text="Connecter", command=self.toggle_connect, width=12)
+        self.btn_connect = ttk.Button(bar_, text=tr("Connecter"), command=self.toggle_connect, width=12)
         self.btn_connect.pack(side="left")
         ttk.Separator(bar_, orient="vertical").pack(side="left", fill="y", padx=8)
         self.lbl_target = ttk.Label(bar_, text="")
@@ -298,14 +305,14 @@ class App(tk.Tk):
         self.btn_ports = ttk.Button(self.target_holder, text="↻", width=3, command=self._refresh_ports_clicked)
         self._refresh_target_label()
         ttk.Separator(bar_, orient="vertical").pack(side="left", fill="y", padx=8)
-        self.btn_settings = ttk.Button(bar_, text="Réglages…", command=self.open_client_dialog)
+        self.btn_settings = ttk.Button(bar_, text=tr("Réglages…"), command=self.open_client_dialog)
         self.btn_settings.pack(side="left", padx=2)
-        self.btn_reset = ttk.Button(bar_, text="Remise à zéro", command=self.reset_counters)
+        self.btn_reset = ttk.Button(bar_, text=tr("Remise à zéro"), command=self.reset_counters)
         self.btn_reset.pack(side="left", padx=2)
         ttk.Separator(bar_, orient="vertical").pack(side="left", fill="y", padx=8)
-        self.btn_pdf = ttk.Button(bar_, text="Rapport PDF", command=self.export_pdf)
+        self.btn_pdf = ttk.Button(bar_, text=tr("Rapport PDF"), command=self.export_pdf)
         self.btn_pdf.pack(side="left", padx=2)
-        self.btn_summary = ttk.Button(bar_, text="Copier le résumé", command=self.copy_summary)
+        self.btn_summary = ttk.Button(bar_, text=tr("Copier le résumé"), command=self.copy_summary)
         self.btn_summary.pack(side="left", padx=2)
         ttk.Separator(self, orient="horizontal").pack(side="top", fill="x")
 
@@ -322,7 +329,7 @@ class App(tk.Tk):
         self.lbl_plc = ttk.Label(sb, text="", style="Status.TLabel")
         self.lbl_plc.pack(side="right")
         ttk.Separator(sb, orient="vertical").pack(side="right", fill="y")
-        self.lbl_conn = ttk.Label(sb, text="● Non connecté", style="Status.TLabel")
+        self.lbl_conn = ttk.Label(sb, text=tr("● Non connecté"), style="Status.TLabel")
         self.lbl_conn.pack(side="right")
         self.lbl_site = ttk.Label(self.toolbar, text="", style="Muted.TLabel")
         self.lbl_site.pack(side="right", padx=6)
@@ -343,7 +350,7 @@ class App(tk.Tk):
         self.tab_frames = {}
         for name in TAB_NAMES:
             fr = ttk.Frame(self.tabs, padding=6)
-            self.tabs.add(fr, text=name)
+            self.tabs.add(fr, text=tr(name))
             self.tab_frames[name] = fr
         self._build_nodes_tab(self.tab_frames["Noeuds"])
         self._build_map_tab(self.tab_frames["Réseau"])
@@ -1049,6 +1056,14 @@ class App(tk.Tk):
                     "Aucun port série détecté: brancher l'adaptateur USB-série puis réessayer.", "ok" if n else "warn")
 
     # ------------------------------------------------------------------ options (menu Options)
+    def _on_language(self, code: str):
+        """La langue s'applique au prochain démarrage (les menus et onglets sont construits une fois)."""
+        self.prefs.set("language", code)
+        if code == i18n.language():
+            return
+        self._set_msg("Langue enregistrée: redémarrer DNET Tool pour l'appliquer. / "
+                        "Language saved: restart DNET Tool to apply it.", "ok")
+
     def _on_option_flash(self):
         self.prefs.set("flash", bool(self.var_flash.get()))
 
@@ -1130,7 +1145,7 @@ class App(tk.Tk):
                     else f"EtherNet/IP {self.cfg.plc_ip}")
         if self.cfg.keep_awake:
             power.keep_awake(True)                  # surveillance longue: le PC ne se met pas en veille
-        self.btn_connect.configure(text="Déconnecter")
+        self.btn_connect.configure(text=tr("Déconnecter"))
         self.lbl_conn.configure(text="● Connexion en cours…", foreground=self.pal["warn"])
         self._update_menu_states()
 
@@ -1140,7 +1155,7 @@ class App(tk.Tk):
             self.poller = None
             applog.info("Connexion fermée par l'utilisateur")
         self.ever_connected = False
-        self.btn_connect.configure(text="Connecter")
+        self.btn_connect.configure(text=tr("Connecter"))
         self.vm = None
         power.keep_awake(False)
         self._reset_tracker()
@@ -1250,7 +1265,7 @@ class App(tk.Tk):
         elif failed:
             self.lbl_conn.configure(text="● Connexion impossible — nouvel essai automatique…", foreground=p["fault"])
         elif self.poller is None:
-            self.lbl_conn.configure(text="● Non connecté", foreground=p["muted"])
+            self.lbl_conn.configure(text=tr("● Non connecté"), foreground=p["muted"])
 
         # Bandeau
         issue = None
