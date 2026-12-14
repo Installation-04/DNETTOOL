@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.8] - 2026-12-14
+
 - **Mises à jour: erreur de certificat HTTPS corrigée**: sur certains postes Windows, la vérification échouait avec « CERTIFICATE_VERIFY_FAILED … unable to get local issuer certificate ». L'outil valide maintenant le certificat de GitHub avec le **magasin de certificats de Windows** (paquet `truststore`) et, à défaut, avec le magasin de Python complété par `certifi`; seul un échec de certificat déclenche l'essai suivant (la validation n'est jamais désactivée). Le message d'erreur explique la cause probable (proxy ou pare-feu qui inspecte le trafic, certificats racine à jour) et la fenêtre propose **Voir sur GitHub** pour télécharger à la main.
 
 ## [0.2.0-beta.7] - 2026-12-14
