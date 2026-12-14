@@ -10,7 +10,7 @@ Write-Host "Installation silencieuse dans $dir"
 $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/NORELAUNCH=1", "/DIR=`"$dir`"" -PassThru -Wait
 if ($p.ExitCode -ne 0) { throw "L'installation a échoué (code $($p.ExitCode))" }
 
-foreach ($f in "DNET_Tool.exe", "unins000.exe", "LICENSE", "Documentation\STANDARD.md", "Standard automate\DNET_Event_UDT.L5X", "Standard automate\DNET_STATUS.st") {
+foreach ($f in "DNET_Tool.exe", "unins000.exe", "LICENSE", "Documentation\STANDARD.md", "Standard automate\DNET_Event_UDT.L5X", "Standard automate\DNET_STATUS.st", "Standard automate\DNET_STATUS_ladder.txt", "Standard automate\Instructions_installation_automate.pdf") {
   if (-not (Test-Path (Join-Path $dir $f))) { throw "Fichier installé manquant: $f" }
 }
 $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DNET Tool\DNET Tool.lnk"

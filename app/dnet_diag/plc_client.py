@@ -103,14 +103,14 @@ class PLCSource:
             "log": c.tag(f"DNET_Log{{{LOG_SIZE}}}"),
         }
         sc = {
-            "dev_status": c.scanner_tag(f"I.Status.DeviceStatus{{{NODE_COUNT}}}"),
-            "scanner_address": c.scanner_tag("I.Status.ScannerAddress"),
-            "scanner_status": c.scanner_tag("I.Status.ScannerStatus"),
-            "scrolling_address": c.scanner_tag("I.Status.ScrollingDeviceAddress"),
-            "scrolling_status": c.scanner_tag("I.Status.ScrollingDeviceStatus"),
+            "dev_status": c.scanner_tag(f"{c.scanner_path('dev_status')}{{{NODE_COUNT}}}"),
+            "scanner_address": c.scanner_tag(c.scanner_path("scanner_address")),
+            "scanner_status": c.scanner_tag(c.scanner_path("scanner_status")),
+            "scrolling_address": c.scanner_tag(c.scanner_path("scrolling_address")),
+            "scrolling_status": c.scanner_tag(c.scanner_path("scrolling_status")),
         }
         for b in STATUS_BITS:
-            sc["bit_" + b] = c.scanner_tag(f"I.StatusRegister.{b}")
+            sc["bit_" + b] = c.scanner_tag(f"{c.scanner_path('status_register')}.{b}")
         return std, sc
 
     def read(self) -> Snapshot:
@@ -195,7 +195,7 @@ class PLCSource:
     def _read_status_register_fallback(self, snap: Snapshot, sc: dict):
         """Si la lecture bit par bit échoue, tente de lire StatusRegister comme structure."""
         try:
-            r = self.plc.read(self.cfg.scanner_tag("I.StatusRegister"))
+            r = self.plc.read(self.cfg.scanner_tag(self.cfg.scanner_path("status_register")))
             v = _val(r)
             if isinstance(v, dict):
                 for b in STATUS_BITS:

@@ -9,6 +9,29 @@ from pathlib import Path
 from typing import Optional
 
 
+# Chemins du scanner lus par l'outil (relatifs au module, ex. Local:1:<chemin>); surchargeables par site
+# quand le module/la version de Logix du client les nomme autrement (clé « scanner_tags » du fichier de réglages).
+SCANNER_TAG_DEFAULTS = {
+    "dev_status": "I.Status.DeviceStatus",
+    "scanner_address": "I.Status.ScannerAddress",
+    "scanner_status": "I.Status.ScannerStatus",
+    "scrolling_address": "I.Status.ScrollingDeviceAddress",
+    "scrolling_status": "I.Status.ScrollingDeviceStatus",
+    "status_register": "I.StatusRegister",
+}
+_TAG_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[\d{1,3}\])*$")
+
+
+def clean_scanner_tags(raw) -> dict:
+    """Garde seulement les clés connues et les chemins de tag valides (jamais d'espace, de « { » ni de « : »)."""
+    out = {}
+    for k, v in (raw or {}).items():
+        v = str(v).strip()
+        if k in SCANNER_TAG_DEFAULTS and v and v != SCANNER_TAG_DEFAULTS[k] and _TAG_PATH_RE.match(v):
+            out[k] = v
+    return out
+
+
 @dataclass
 class Config:
     client: str = ""
@@ -34,6 +57,7 @@ class Config:
     df1_crc: bool = False               # False = BCC (défaut Logix), True = CRC
     df1_dst: int = 1
     df1_src: int = 0
+    scanner_tags: dict = field(default_factory=dict)    # surcharges des chemins du scanner (voir SCANNER_TAG_DEFAULTS)
 
     @property
     def is_serial(self) -> bool:
@@ -49,6 +73,10 @@ class Config:
     def scanner_tag(self, suffix: str) -> str:
         """Tag de module du scanner, toujours au scope contrôleur: Local:1:I.Status..."""
         return f"{self.scanner}:{suffix}"
+
+    def scanner_path(self, key: str) -> str:
+        """Chemin (sans le nom du module) d'un tag du scanner, avec la surcharge du site s'il y en a une."""
+        return self.scanner_tags.get(key) or SCANNER_TAG_DEFAULTS[key]
 
     def comm_path(self, ip: Optional[str] = None) -> str:
         ip = (ip or self.plc_ip).strip()
@@ -180,6 +208,7 @@ def config_to_dict(cfg: Config) -> dict:
         "comm": cfg.comm, "serial_port": cfg.serial_port, "baud": cfg.baud, "parity": cfg.parity,
         "stop_bits": cfg.stop_bits, "df1_crc": cfg.df1_crc, "df1_dst": cfg.df1_dst, "df1_src": cfg.df1_src,
         "noeuds_desc": dict(cfg.noeuds_desc), "notes": cfg.notes, "keep_awake": cfg.keep_awake,
+        "scanner_tags": dict(cfg.scanner_tags),
     }
 
 
@@ -231,5 +260,6 @@ def config_from_dict(d: dict, p: Optional[Path] = None) -> Config:
         noeuds_desc={str(k): str(v) for k, v in (d.get("noeuds_desc") or {}).items()},
         notes=str(d.get("notes", "") or ""),
         keep_awake=d.get("keep_awake", True) is not False,
+        scanner_tags=clean_scanner_tags(d.get("scanner_tags") if isinstance(d.get("scanner_tags"), dict) else None),
     )
     return cfg

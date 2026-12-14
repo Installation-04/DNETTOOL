@@ -63,7 +63,7 @@ pip install -r requirements.txt
 python run_dnet_diag.py --demo
 ```
 
-Pour installer le **standard automate** dans le projet d’un client, utilise le dossier `Standard automate` de l’installation (ou `DNET-Standard-automate.zip` de la release, ou `python plc/make_l5x.py`) et suis le [guide pas à pas](docs/STANDARD.md).
+Pour installer le **standard automate** dans le projet d’un client, utilise le dossier `Standard automate` de l’installation (ou `DNET-Standard-automate.zip` de la release, ou `python plc/make_l5x.py`) et suis le [guide pas à pas](docs/STANDARD.md) (ou le guide PDF `Instructions_installation_automate.pdf` du paquet). La routine existe en **ST ou en ladder** au choix.
 
 <details>
 <summary>Options de la ligne de commande</summary>

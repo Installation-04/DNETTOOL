@@ -38,7 +38,7 @@ jobs:
           cat >> notes.md <<'NOTES'
 
           Windows : téléchargez DNET_Tool_Setup_…exe (installateur, recommandé) ou DNET_Tool_Portable_…zip (sans installation). Les programmes ne sont pas signés: SmartScreen peut afficher un avertissement (Informations complémentaires → Exécuter quand même). Vérifiez SHA256SUMS.txt. Une version déjà installée se met à jour depuis Aide → Rechercher les mises à jour.
-          Automate : le paquet DNET-Standard-automate.zip contient le standard (UDT, tags, routine ST) et les fichiers générés pour Local:1; voir docs/STANDARD.md.
+          Automate : le paquet DNET-Standard-automate.zip contient le standard (UDT, tags, routine ST ou ladder, guide PDF d'installation) et les fichiers générés pour Local:1 (deux dispositions du registre de défaut); voir docs/STANDARD.md.
           Préversion : à valider sur un vrai automate avant usage chez un client.
           NOTES
           # Le brouillon crée le tag (sur le commit exécuté) seulement à la publication.
@@ -73,11 +73,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Standard automate package
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Standard automate package (ST et ladder, guide PDF)
         run: |
-          mkdir -p pkg/DNET-Standard-automate/genere-Local1
+          pip install "reportlab>=4.0"
+          mkdir -p pkg/DNET-Standard-automate/genere-Local1 pkg/DNET-Standard-automate/genere-Local1-registre-INT
           cp -r plc config docs/STANDARD.md LICENSE pkg/DNET-Standard-automate/
-          python3 plc/make_l5x.py --scanner "Local:1" --program MainProgram --routine DNET_STATUS --controller-name Controller --out-dir pkg/DNET-Standard-automate/genere-Local1
+          python plc/make_l5x.py --scanner "Local:1" --program MainProgram --routine DNET_STATUS --controller-name Controller --out-dir pkg/DNET-Standard-automate/genere-Local1
+          python plc/make_l5x.py --scanner "Local:1" --program MainProgram --routine DNET_STATUS --controller-name Controller --profile sdn_int --out-dir pkg/DNET-Standard-automate/genere-Local1-registre-INT
+          test -f pkg/DNET-Standard-automate/genere-Local1/Instructions_installation_automate.pdf
+          find pkg -name __pycache__ -prune -exec rm -rf {} +
           (cd pkg && zip -qr ../DNET-Standard-automate.zip DNET-Standard-automate)
       - uses: actions/upload-artifact@v4
         with:
