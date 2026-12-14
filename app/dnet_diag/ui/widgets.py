@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
+
+from ..i18n import tr
 from typing import Optional
 
 
@@ -120,7 +122,7 @@ class BarChart(tk.Canvas):
         peak = max((v for _l, v in self.data), default=0)
         self.create_line(left, bottom, w - 8, bottom, fill=c["muted"])
         if peak <= 0:
-            self.create_text(w // 2, (top + bottom) // 2, text="Aucune faute sur cette période.", fill=c["muted"])
+            self.create_text(w // 2, (top + bottom) // 2, text=tr("Aucune faute sur cette période."), fill=c["muted"])
             return
         slot = (w - 8 - left) / len(self.data)
         bw = max(3, slot * 0.7)

@@ -372,12 +372,12 @@ class App(tk.Tk):
         self.banner.pack_propagate(False)
         big = ("Segoe UI", 17, "bold") if sys.platform.startswith("win") else ("TkDefaultFont", 17, "bold")
         small = ("Segoe UI", 9) if sys.platform.startswith("win") else ("TkDefaultFont", 9)
-        self.lbl_banner = tk.Label(self.banner, text="NON CONNECTÉ", font=big, fg="white", anchor="w")
+        self.lbl_banner = tk.Label(self.banner, text=tr("NON CONNECTÉ"), font=big, fg="white", anchor="w")
         self.lbl_banner.pack(side="left", padx=14)
         side = tk.Frame(self.banner)
         side.pack(side="right", padx=12)
         self.banner_side = side
-        self.lbl_scanner = tk.Label(side, text="Scanner : —", font=(small[0], 11, "bold"), fg="white", anchor="e")
+        self.lbl_scanner = tk.Label(side, text=tr("Scanner : —"), font=(small[0], 11, "bold"), fg="white", anchor="e")
         self.lbl_scanner.pack(anchor="e")
         self.lbl_banner_sub = tk.Label(side, text="", font=small, fg="white", anchor="e")
         self.lbl_banner_sub.pack(anchor="e")
@@ -386,7 +386,7 @@ class App(tk.Tk):
     def _build_nodes_tab(self, tab):
         top = ttk.Frame(tab)
         top.pack(fill="x")
-        ttk.Checkbutton(top, text="Seulement les noeuds en défaut", variable=self.var_only_faults,
+        ttk.Checkbutton(top, text=tr("Seulement les noeuds en défaut"), variable=self.var_only_faults,
                         command=lambda: self._render_nodes(self.vm)).pack(side="left")
         self.lbl_nodes_hint = ttk.Label(tab, text="", style="Muted.TLabel")
         self.tree_nodes = make_tree(tab, [
@@ -397,7 +397,7 @@ class App(tk.Tk):
         self.tree_nodes.bind("<ButtonRelease-1>", self._on_node_click)
         self.tree_nodes.bind("<Double-1>", self._on_node_click)
         self.tree_nodes.bind("<Return>", self._on_node_key)
-        ttk.Label(tab, text="Cliquer sur un noeud pour voir la cause probable et les actions recommandées.",
+        ttk.Label(tab, text=tr("Cliquer sur un noeud pour voir la cause probable et les actions recommandées."),
                   style="Muted.TLabel").pack(fill="x", pady=(4, 0))
 
     def _build_map_tab(self, tab):
@@ -406,13 +406,13 @@ class App(tk.Tk):
         self.map_canvas.bind("<Configure>", lambda _e: self._render_map(self.vm))
         self.map_canvas.bind("<ButtonRelease-1>", self._on_map_click)
         ttk.Label(tab, style="Muted.TLabel", wraplength=900, justify="left",
-                  text="Chaque case est une adresse DeviceNet (MAC ID 0 à 63). Rouge: en défaut · Orange: avertissement · "
-                       "Vert: OK · Gris: absent · Bleu: scanner. Cliquer une case pour le détail.").pack(fill="x", pady=(4, 0))
+                  text=tr("Chaque case est une adresse DeviceNet (MAC ID 0 à 63). Rouge: en défaut · Orange: avertissement · "
+                       "Vert: OK · Gris: absent · Bleu: scanner. Cliquer une case pour le détail.")).pack(fill="x", pady=(4, 0))
 
     def _build_journal_tab(self, tab):
         top = ttk.Frame(tab)
         top.pack(fill="x", pady=(0, 4))
-        ttk.Label(top, text="Filtrer par noeud :").pack(side="left")
+        ttk.Label(top, text=tr("Filtrer par noeud :")).pack(side="left")
         self.filter_var = tk.StringVar(self, "Tous")
         self.filter_menu = ttk.Combobox(top, textvariable=self.filter_var, values=["Tous"], state="readonly", width=32)
         self.filter_menu.pack(side="left", padx=6)
@@ -430,10 +430,10 @@ class App(tk.Tk):
         top = ttk.Frame(tab)
         top.pack(fill="x", pady=(0, 4))
         ttk.Label(top, style="Muted.TLabel", wraplength=800, justify="left",
-                  text="Ce qui change pendant la connexion, gardé d'une fois à l'autre pour chaque site: laisse le portable "
-                       "branché pour attraper une faute intermittente. Les heures « PC » viennent du portable."
+                  text=tr("Ce qui change pendant la connexion, gardé d'une fois à l'autre pour chaque site: laisse le portable "
+                       "branché pour attraper une faute intermittente. Les heures « PC » viennent du portable.")
                   ).pack(side="left", fill="x", expand=True)
-        ttk.Button(top, text="Vider", command=self._clear_session).pack(side="right")
+        ttk.Button(top, text=tr("Vider"), command=self._clear_session).pack(side="right")
         self.tree_session = make_tree(tab, [
             ("t", "Heure", 140, "center", False), ("src", "Source", 70, "center", False),
             ("mac", "Noeud", 60, "center", False), ("nom", "Nom", 150, "w", False),
@@ -442,7 +442,7 @@ class App(tk.Tk):
     def _build_stats_tab(self, tab):
         bar_row = ttk.Frame(tab)
         bar_row.pack(fill="x")
-        ttk.Label(bar_row, text="Tendance:").pack(side="left")
+        ttk.Label(bar_row, text=tr("Tendance:")).pack(side="left")
         self.var_trend = tk.StringVar(self, "7")
         for value, text in (("7", "7 jours"), ("30", "30 jours"), ("heure", "Par heure du jour")):
             ttk.Radiobutton(bar_row, text=text, value=value, variable=self.var_trend,
@@ -458,19 +458,19 @@ class App(tk.Tk):
             ("avg", "Durée moyenne", 105, "center", False), ("tot", "Durée totale", 100, "center", False),
             ("last", "Dernière faute", 140, "center", True)])
         ttk.Label(tab, style="Muted.TLabel", wraplength=900, justify="left",
-                  text="Fautes comptées depuis le dernier reset; durées calculées sur les fautes terminées du journal "
-                       "(heures non fiables exclues).").pack(fill="x", pady=(4, 0))
+                  text=tr("Fautes comptées depuis le dernier reset; durées calculées sur les fautes terminées du journal "
+                       "(heures non fiables exclues).")).pack(fill="x", pady=(4, 0))
 
     def _build_history_tab(self, tab):
         top = ttk.Frame(tab)
         top.pack(fill="x")
-        ttk.Button(top, text="Enregistrer l'état actuel (visite)", command=self.save_visit).pack(side="left", padx=(0, 6))
-        ttk.Button(top, text="Ajouter une note", command=self.add_note).pack(side="left", padx=(0, 6))
-        self.btn_attach = ttk.Button(top, text="Joindre un fichier…", command=self.attach_to_note)
+        ttk.Button(top, text=tr("Enregistrer l'état actuel (visite)"), command=self.save_visit).pack(side="left", padx=(0, 6))
+        ttk.Button(top, text=tr("Ajouter une note"), command=self.add_note).pack(side="left", padx=(0, 6))
+        self.btn_attach = ttk.Button(top, text=tr("Joindre un fichier…"), command=self.attach_to_note)
         self.btn_attach.pack(side="left", padx=(0, 6))
-        self.btn_open_attach = ttk.Button(top, text="Pièces jointes ▾", command=self.show_attachments_menu)
+        self.btn_open_attach = ttk.Button(top, text=tr("Pièces jointes ▾"), command=self.show_attachments_menu)
         self.btn_open_attach.pack(side="left")
-        ttk.Button(top, text="Supprimer", command=self.delete_history_entry).pack(side="right")
+        ttk.Button(top, text=tr("Supprimer"), command=self.delete_history_entry).pack(side="right")
         self.lbl_history_hint = ttk.Label(tab, text="", style="Muted.TLabel", wraplength=900, justify="left")
         self.lbl_history_hint.pack(fill="x", pady=(4, 4))
         self.tree_history = make_tree(tab, [
@@ -481,7 +481,7 @@ class App(tk.Tk):
         self.txt_history.pack(fill="x", pady=(6, 0))
 
     def _build_diag_tab(self, tab):
-        ttk.Label(tab, text="Pistes à vérifier sur place, déduites de l'état du réseau. Ce ne sont pas des conclusions.",
+        ttk.Label(tab, text=tr("Pistes à vérifier sur place, déduites de l'état du réseau. Ce ne sont pas des conclusions."),
                   style="Muted.TLabel").pack(fill="x", pady=(0, 4))
         self.txt_diag = ReadOnlyText(tab, height=10)
         self.txt_diag.pack(fill="both", expand=True)
@@ -494,12 +494,12 @@ class App(tk.Tk):
     def _build_codes_tab(self, tab):
         top = ttk.Frame(tab)
         top.pack(fill="x", pady=(0, 4))
-        ttk.Label(top, text="Rechercher :").pack(side="left")
+        ttk.Label(top, text=tr("Rechercher :")).pack(side="left")
         self.search_var = tk.StringVar(self)
         ent = ttk.Entry(top, textvariable=self.search_var, width=34)
         ent.pack(side="left", padx=6)
         self.search_var.trace_add("write", lambda *_: self._render_codes())
-        ttk.Label(top, text="code ou mot-clé (ex. 78, bus-off, alimentation)", style="Muted.TLabel").pack(side="left", padx=6)
+        ttk.Label(top, text=tr("code ou mot-clé (ex. 78, bus-off, alimentation)"), style="Muted.TLabel").pack(side="left", padx=6)
         self.tree_codes = make_tree(tab, [
             ("code", "Code", 60, "center", False), ("titre", "Titre", 380, "w", True),
             ("cat", "Catégorie", 90, "center", False), ("sev", "Gravité", 110, "center", False)])
@@ -536,10 +536,10 @@ class App(tk.Tk):
         self.tree_sites = None
         if self.store is None:                               # mode démo: pas de base de clients
             return
-        ttk.Label(sb, text="Sites", style="Title.TLabel").pack(anchor="w", pady=(0, 4))
+        ttk.Label(sb, text=tr("Sites"), style="Title.TLabel").pack(anchor="w", pady=(0, 4))
         sr = ttk.Frame(sb)
         sr.pack(fill="x", pady=(0, 4))
-        ttk.Label(sr, text="Chercher :").pack(side="left")
+        ttk.Label(sr, text=tr("Chercher :")).pack(side="left")
         self.site_search = tk.StringVar(self)
         self.site_search_entry = ttk.Entry(sr, textvariable=self.site_search)
         self.site_search_entry.pack(side="left", fill="x", expand=True, padx=(4, 0))
@@ -556,17 +556,17 @@ class App(tk.Tk):
         self.tree_sites.bind("<Button-3>", self._site_context_menu)
         btns = ttk.Frame(sb)
         btns.pack(fill="x", pady=(6, 0))
-        ttk.Button(btns, text="Nouveau dossier", command=self.new_folder).pack(side="left", expand=True, fill="x", padx=(0, 2))
-        ttk.Button(btns, text="Nouveau site", command=self.new_site).pack(side="left", expand=True, fill="x", padx=(2, 0))
+        ttk.Button(btns, text=tr("Nouveau dossier"), command=self.new_folder).pack(side="left", expand=True, fill="x", padx=(0, 2))
+        ttk.Button(btns, text=tr("Nouveau site"), command=self.new_site).pack(side="left", expand=True, fill="x", padx=(2, 0))
         self.site_menu = tk.Menu(self, tearoff=0)
-        self.site_menu.add_command(label="Nouveau dossier…", command=self.new_folder)
-        self.site_menu.add_command(label="Nouveau site…", command=self.new_site)
+        self.site_menu.add_command(label=tr("Nouveau dossier…"), command=self.new_folder)
+        self.site_menu.add_command(label=tr("Nouveau site…"), command=self.new_site)
         self.site_menu.add_separator()
-        self.site_menu.add_command(label="Réglages du site…", command=self.rename_selected)
-        self.site_menu.add_command(label="Renommer…", command=self.rename_selected)
-        self.site_menu.add_command(label="Déplacer vers…", command=self.move_selected)
+        self.site_menu.add_command(label=tr("Réglages du site…"), command=self.rename_selected)
+        self.site_menu.add_command(label=tr("Renommer…"), command=self.rename_selected)
+        self.site_menu.add_command(label=tr("Déplacer vers…"), command=self.move_selected)
         self.site_menu.add_separator()
-        self.site_menu.add_command(label="Supprimer…", command=self.delete_selected)
+        self.site_menu.add_command(label=tr("Supprimer…"), command=self.delete_selected)
 
     def _site_context_menu(self, event):
         row = self.tree_sites.identify_row(event.y)
@@ -791,12 +791,12 @@ class App(tk.Tk):
         w.geometry("360x400")
         w.transient(self)
         result = {"v": False}
-        ttk.Label(w, text="Choisir le dossier de destination :").pack(anchor="w", padx=12, pady=(12, 4))
+        ttk.Label(w, text=tr("Choisir le dossier de destination :")).pack(anchor="w", padx=12, pady=(12, 4))
         holder = ttk.Frame(w)
         holder.pack(fill="both", expand=True, padx=12)
         tree = ttk.Treeview(holder, show="tree", selectmode="browse")
         tree.pack(fill="both", expand=True)
-        tree.insert("", "end", iid="__root__", text="(racine)", open=True)
+        tree.insert("", "end", iid="__root__", text=tr("(racine)"), open=True)
         banned = {exclude} | self.store.descendants(exclude)
 
         def add(parent_iid, key):
@@ -814,8 +814,8 @@ class App(tk.Tk):
                 w.destroy()
         row = ttk.Frame(w, padding=12)
         row.pack(fill="x")
-        ttk.Button(row, text="Annuler", command=w.destroy).pack(side="right", padx=(6, 0))
-        ttk.Button(row, text="Déplacer ici", command=ok).pack(side="right")
+        ttk.Button(row, text=tr("Annuler"), command=w.destroy).pack(side="right", padx=(6, 0))
+        ttk.Button(row, text=tr("Déplacer ici"), command=ok).pack(side="right")
         w.bind("<Return>", lambda _e: ok())
         w.bind("<Escape>", lambda _e: w.destroy())
         w.grab_set()
@@ -856,7 +856,7 @@ class App(tk.Tk):
     def backup_all(self):
         if self.store is None:
             return
-        path = filedialog.asksaveasfilename(title="Sauvegarder tous les sites", defaultextension=".zip",
+        path = filedialog.asksaveasfilename(title=tr("Sauvegarder tous les sites"), defaultextension=".zip",
                                             initialfile=f"sauvegarde_dnet_tool_{datetime.now():%Y%m%d}.zip",
                                             filetypes=[("Sauvegarde complète avec pièces jointes", "*.zip"),
                                                        ("Base seule, sans pièces jointes", "*.json")])
@@ -886,7 +886,7 @@ class App(tk.Tk):
     def restore_all(self):
         if self.store is None:
             return
-        path = filedialog.askopenfilename(title="Restaurer une sauvegarde", filetypes=[("Sauvegarde DNET Tool", "*.zip *.json")])
+        path = filedialog.askopenfilename(title=tr("Restaurer une sauvegarde"), filetypes=[("Sauvegarde DNET Tool", "*.zip *.json")])
         if path:
             try:
                 n = self.store.import_all(path)
@@ -899,7 +899,7 @@ class App(tk.Tk):
     def import_settings(self):
         if self.store is None:
             return
-        path = filedialog.askopenfilename(title="Importer les réglages d'un site (fichier .json)",
+        path = filedialog.askopenfilename(title=tr("Importer les réglages d'un site (fichier .json)"),
                                           filetypes=[("Réglages JSON", "*.json"), ("Tous", "*.*")])
         if not path:
             return
@@ -915,7 +915,7 @@ class App(tk.Tk):
         self._toast(f"Site « {site_label(cfg)} » importé.", "ok")
 
     def export_settings(self):
-        path = filedialog.asksaveasfilename(title="Exporter les réglages de ce site", defaultextension=".json",
+        path = filedialog.asksaveasfilename(title=tr("Exporter les réglages de ce site"), defaultextension=".json",
                                             initialfile=self._default_name("reglages", "json"),
                                             filetypes=[("Réglages JSON", "*.json")])
         if path:
@@ -1033,11 +1033,11 @@ class App(tk.Tk):
         else:
             self.ip_entry.pack(side="left")
         if self.demo:
-            self.lbl_target.configure(text="Automate :")
+            self.lbl_target.configure(text=tr("Automate :"))
         elif self.cfg.is_serial:
-            self.lbl_target.configure(text=f"Port série ({self.cfg.baud} bauds) :")
+            self.lbl_target.configure(text=tr("Port série ({baud} bauds) :").format(baud=self.cfg.baud))
         else:
-            self.lbl_target.configure(text="Automate (IP) :")
+            self.lbl_target.configure(text=tr("Automate (IP) :"))
 
     def _fill_port_list(self):
         """Ports série détectés, relus à chaque ouverture de la liste (adaptateur USB branché après le démarrage)."""
@@ -1146,7 +1146,7 @@ class App(tk.Tk):
         if self.cfg.keep_awake:
             power.keep_awake(True)                  # surveillance longue: le PC ne se met pas en veille
         self.btn_connect.configure(text=tr("Déconnecter"))
-        self.lbl_conn.configure(text="● Connexion en cours…", foreground=self.pal["warn"])
+        self.lbl_conn.configure(text=tr("● Connexion en cours…"), foreground=self.pal["warn"])
         self._update_menu_states()
 
     def disconnect(self):
@@ -1259,11 +1259,11 @@ class App(tk.Tk):
                 ver = f"standard v{snap.std_version}"
             else:
                 ver = "standard sans version" if not vm.core_missing else "standard absent"
-            self.lbl_conn.configure(text=f"● Connecté  ·  {snap.latency_ms:.0f} ms  ·  {ver}", foreground=p["ok"])
+            self.lbl_conn.configure(text=tr("● Connecté  ·  {ms} ms  ·  {ver}").format(ms=f"{snap.latency_ms:.0f}", ver=ver), foreground=p["ok"])
         elif lost:
-            self.lbl_conn.configure(text="● Connexion perdue — reconnexion automatique…", foreground=p["fault"])
+            self.lbl_conn.configure(text=tr("● Connexion perdue — reconnexion automatique…"), foreground=p["fault"])
         elif failed:
-            self.lbl_conn.configure(text="● Connexion impossible — nouvel essai automatique…", foreground=p["fault"])
+            self.lbl_conn.configure(text=tr("● Connexion impossible — nouvel essai automatique…"), foreground=p["fault"])
         elif self.poller is None:
             self.lbl_conn.configure(text=tr("● Non connecté"), foreground=p["muted"])
 
@@ -1271,10 +1271,10 @@ class App(tk.Tk):
         issue = None
         if not vm or failed:
             color, text = p["banner_off"], "NON CONNECTÉ" if self.poller is None else "CONNEXION…"
-            sc, sub = "Scanner : —", "Nouvel essai en cours…" if failed else ""
+            sc, sub = tr("Scanner : —"), tr("Nouvel essai en cours…") if failed else ""
         elif lost:
             color, text = p["banner_off"], "HORS LIGNE"
-            sc, sub = f"Scanner : {vm.scanner_label} (dernier état connu)", "Données périmées — reconnexion en cours…"
+            sc, sub = tr("Scanner : {s} (dernier état connu)").format(s=vm.scanner_label), tr("Données périmées — reconnexion en cours…")
         else:
             fault = bool(vm.any_fault) or bool(vm.faulted)
             if vm.any_fault is None and not vm.faulted:
@@ -1283,7 +1283,7 @@ class App(tk.Tk):
                 color, text = p["banner_fault"], "DÉFAUT DEVICENET"
             else:
                 color, text = p["banner_ok"], "DeviceNet OK"
-            sc = f"Scanner : {vm.scanner_label}"
+            sc = tr("Scanner : {s}").format(s=vm.scanner_label)
             nf = len(vm.faulted)
             who = " / ".join(x for x in (self.cfg.client, self.cfg.site) if x)
             sub = (f"{who}  ·  " if who else "") + (f"{nf} noeud{'s' if nf > 1 else ''} en défaut" if nf else "")
@@ -1373,7 +1373,7 @@ class App(tk.Tk):
         c.delete("all")
         self._map_rects = []
         if not vm or not vm.snap.connected:
-            c.create_text(c.winfo_width() // 2, c.winfo_height() // 2, text="Connecter l'automate pour voir le réseau",
+            c.create_text(c.winfo_width() // 2, c.winfo_height() // 2, text=tr("Connecter l'automate pour voir le réseau"),
                           fill=p["muted"], font=("TkDefaultFont", 12))
             return
         W, H = max(c.winfo_width(), 200), max(c.winfo_height(), 160)
@@ -1440,10 +1440,10 @@ class App(tk.Tk):
                 self._history_items[f"v{i}"] = ("Visite", sn["when"], detail, i)
             rows.sort(key=lambda r: r[0], reverse=True)
             items = [(iid, (when, typ, txt.replace("\n", " ")), tag) for when, typ, txt, iid, tag in rows]
-            self.lbl_history_hint.configure(text="Notes d'intervention et visites de ce site. Une « visite » garde une photo "
-                                                 "de l'état et des compteurs: l'onglet Statistiques montre ensuite l'écart.")
+            self.lbl_history_hint.configure(text=tr("Notes d'intervention et visites de ce site. Une « visite » garde une photo "
+                                                 "de l'état et des compteurs: l'onglet Statistiques montre ensuite l'écart."))
         else:
-            self.lbl_history_hint.configure(text="Disponible pour un site enregistré (choisir ou créer un site dans le panneau des sites).")
+            self.lbl_history_hint.configure(text=tr("Disponible pour un site enregistré (choisir ou créer un site dans le panneau des sites)."))
         sync_tree(self.tree_history, items)
 
     def _on_history_select(self, _event=None):
@@ -1464,7 +1464,7 @@ class App(tk.Tk):
             self._toast("Sélectionne d'abord une note dans la liste.", "info")
             return
         if paths is None:
-            paths = filedialog.askopenfilenames(title="Joindre à la note", filetypes=[
+            paths = filedialog.askopenfilenames(title=tr("Joindre à la note"), filetypes=[
                 ("Photos et fichiers", "*.png *.jpg *.jpeg *.pdf *.txt *.csv *.xlsx *.docx"), ("Tous les fichiers", "*.*")])
         done, errors = 0, []
         for path in paths:
@@ -1493,11 +1493,11 @@ class App(tk.Tk):
             return
         m = tk.Menu(self, tearoff=0)
         for att in atts:
-            m.add_command(label=f"Ouvrir {att['name']} ({updater.human_size(att.get('size', 0))})",
+            m.add_command(label=tr("Ouvrir {name} ({size})").format(name=att['name'], size=updater.human_size(att.get('size', 0))),
                           command=lambda a=att: self.open_attachment(a))
         m.add_separator()
         for att in atts:
-            m.add_command(label=f"Retirer {att['name']}…", command=lambda a=att, i=idx: self.remove_attachment(i, a))
+            m.add_command(label=tr("Retirer {name}…").format(name=att['name']), command=lambda a=att, i=idx: self.remove_attachment(i, a))
         m.tk_popup(self.btn_open_attach.winfo_rootx(), self.btn_open_attach.winfo_rooty() + self.btn_open_attach.winfo_height())
 
     def open_attachment(self, att: dict):
@@ -1726,19 +1726,19 @@ class App(tk.Tk):
             self.detail_badge.pack(side="left", padx=10)
             name_row = ttk.Frame(w, padding=(14, 4))
             name_row.pack(fill="x")
-            ttk.Label(name_row, text="Nom du noeud :").pack(side="left")
+            ttk.Label(name_row, text=tr("Nom du noeud :")).pack(side="left")
             self.detail_name = ttk.Entry(name_row)
             self.detail_name.pack(side="left", fill="x", expand=True, padx=8)
-            ttk.Button(name_row, text="Enregistrer", command=self._save_node_name).pack(side="left")
+            ttk.Button(name_row, text=tr("Enregistrer"), command=self._save_node_name).pack(side="left")
             self._detail_name_for = None
-            ttk.Label(w, text="Description / équipement :", padding=(14, 4, 14, 0)).pack(fill="x")
+            ttk.Label(w, text=tr("Description / équipement :"), padding=(14, 4, 14, 0)).pack(fill="x")
             self.detail_desc = ReadOnlyText(w, height=4, editable=True)
             self.detail_desc.pack(fill="x", padx=14, pady=(2, 8))
             self.detail_txt = ReadOnlyText(w, height=14)
             self.detail_txt.pack(fill="both", expand=True, padx=14, pady=(0, 8))
             row = ttk.Frame(w, padding=(14, 0, 14, 12))
             row.pack(fill="x")
-            ttk.Button(row, text="Fermer", command=w.destroy).pack(side="right")
+            ttk.Button(row, text=tr("Fermer"), command=w.destroy).pack(side="right")
             w.bind("<Escape>", lambda _e: w.destroy())
             self.detail_win = w
         self._refresh_detail()
@@ -1775,8 +1775,8 @@ class App(tk.Tk):
             return
         p = self.pal
         nm = f" — {row.nom}" if row.nom else ""
-        self.detail_win.title(f"Noeud {row.mac}{nm}")
-        self.detail_title.configure(text=f"Noeud {row.mac}{nm}")
+        self.detail_win.title(tr("Noeud {mac}{nm}").format(mac=row.mac, nm=nm))
+        self.detail_title.configure(text=tr("Noeud {mac}{nm}").format(mac=row.mac, nm=nm))
         col = {"faute": p["fault"], "avert": p["warn"], "info": p["info"], "ok": p["ok"]}.get(row.etat, p["off"])
         self.detail_badge.configure(text=ETAT_LABELS.get(row.etat, row.etat), bg=col)
         lines = [f"Code : {row.code if row.code is not None else '—'}  —  {row.info.titre}", "",
@@ -1903,7 +1903,7 @@ class App(tk.Tk):
         if not (have_vm or self.tracker.events or notes or visits):
             self._toast("Rien à exporter: connecter l'automate ou ajouter de l'historique.", "warn")
             return
-        folder = filedialog.askdirectory(title="Dossier où créer les fichiers CSV")
+        folder = filedialog.askdirectory(title=tr("Dossier où créer les fichiers CSV"))
         if not folder:
             return
         try:
@@ -2053,6 +2053,6 @@ class App(tk.Tk):
 
     def mark_update_available(self, release):
         try:
-            self.menu_help.entryconfigure(self.UPDATE_MENU_INDEX, label=f"● Mise à jour disponible : {release.tag}…")
+            self.menu_help.entryconfigure(self.UPDATE_MENU_INDEX, label=tr("● Mise à jour disponible : {tag}…").format(tag=release.tag))
         except tk.TclError:
             pass
