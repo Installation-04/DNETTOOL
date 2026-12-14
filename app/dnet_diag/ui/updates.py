@@ -13,6 +13,7 @@ import webbrowser
 from tkinter import ttk
 
 from .. import APP_NAME, REPO_URL, __version__, updater
+from ..i18n import tr
 from ..profiles import app_data_dir
 from ..resources import asset_path
 from .dialogs import ask_yes_no
@@ -50,8 +51,8 @@ class UpdateDialog(tk.Toplevel):
 
         top = ttk.Frame(self, padding=(14, 12, 14, 4))
         top.pack(fill="x")
-        ttk.Label(top, text=f"{APP_NAME} — version installée : {__version__}", style="Title.TLabel").pack(anchor="w")
-        self.lbl_status = ttk.Label(top, text="Vérification en cours…", wraplength=520, justify="left")
+        ttk.Label(top, text=tr("{app} — version installée : {v}").format(app=APP_NAME, v=__version__), style="Title.TLabel").pack(anchor="w")
+        self.lbl_status = ttk.Label(top, text=tr("Vérification en cours…"), wraplength=520, justify="left")
         self.lbl_status.pack(anchor="w", pady=(8, 4))
         self.pb = ttk.Progressbar(top, mode="indeterminate")
         self.pb.pack(fill="x")
@@ -60,15 +61,15 @@ class UpdateDialog(tk.Toplevel):
         self.notes = ReadOnlyText(self, height=10)
         self.btns = ttk.Frame(self, padding=(14, 8, 14, 12))
         self.btns.pack(side="bottom", fill="x")
-        self.btn_close = ttk.Button(self.btns, text="Fermer", command=self._close)
+        self.btn_close = ttk.Button(self.btns, text=tr("Fermer"), command=self._close)
         self.btn_close.pack(side="right")
-        self.btn_github = ttk.Button(self.btns, text="Voir sur GitHub",
+        self.btn_github = ttk.Button(self.btns, text=tr("Voir sur GitHub"),
                                      command=lambda: webbrowser.open(self.release.url if self.release else f"{REPO_URL}/releases"))
-        self.btn_retry = ttk.Button(self.btns, text="Réessayer", command=self.start_check)
-        self.btn_download = ttk.Button(self.btns, text="Télécharger", command=self.start_download)
-        self.btn_install = ttk.Button(self.btns, text="Installer maintenant", command=self.install_now)
-        self.btn_folder = ttk.Button(self.btns, text="Ouvrir le dossier", command=self.open_download_folder)
-        self.btn_cancel_dl = ttk.Button(self.btns, text="Annuler le téléchargement", command=self.cancel.set)
+        self.btn_retry = ttk.Button(self.btns, text=tr("Réessayer"), command=self.start_check)
+        self.btn_download = ttk.Button(self.btns, text=tr("Télécharger"), command=self.start_download)
+        self.btn_install = ttk.Button(self.btns, text=tr("Installer maintenant"), command=self.install_now)
+        self.btn_folder = ttk.Button(self.btns, text=tr("Ouvrir le dossier"), command=self.open_download_folder)
+        self.btn_cancel_dl = ttk.Button(self.btns, text=tr("Annuler le téléchargement"), command=self.cancel.set)
         self.lift()
         self.start_check()
         self.after(100, self._poll)
@@ -87,7 +88,7 @@ class UpdateDialog(tk.Toplevel):
 
     # ------------------------------------------------------------------ vérification
     def start_check(self):
-        self.lbl_status.configure(text="Vérification en cours…")
+        self.lbl_status.configure(text=tr("Vérification en cours…"))
         self.pb.configure(mode="indeterminate")
         self.pb.start(12)
         self._show_buttons()
@@ -106,24 +107,24 @@ class UpdateDialog(tk.Toplevel):
         self.pb.configure(mode="determinate", value=0)
         self.app.update_result = res
         if res.status == "erreur":
-            self.lbl_status.configure(text=f"Impossible de vérifier les mises à jour.\n{res.error}")
+            self.lbl_status.configure(text=tr("Impossible de vérifier les mises à jour.\n{err}").format(err=res.error))
             self._show_buttons(self.btn_retry, self.btn_github)
             return
         self.app.prefs.mark_update_checked()
         rel = res.release
         self.release = rel
         if res.status == "a_jour":
-            last = f" (dernière version publiée : {rel.tag})" if rel else ""
-            self.lbl_status.configure(text=f"Vous utilisez la dernière version de {APP_NAME}.{last}")
+            last = tr(" (dernière version publiée : {tag})").format(tag=rel.tag) if rel else ""
+            self.lbl_status.configure(text=tr("Vous utilisez la dernière version de {app}.{last}").format(app=APP_NAME, last=last))
             self._show_buttons(self.btn_github) if rel else self._show_buttons()
             return
         self.app.mark_update_available(rel)
         asset = rel.exe_asset()
         size = f", {updater.human_size(asset.size)}" if asset and asset.size else ""
-        date = f" — publiée le {rel.published[:10]}" if rel.published else ""
-        kind = " (préversion)" if rel.prerelease else ""
-        self.lbl_status.configure(text=f"Une nouvelle version est disponible : {rel.tag}{kind}{date}{size}.")
-        self.lbl_notes.configure(text="Nouveautés de cette version :")
+        date = tr(" — publiée le {d}").format(d=rel.published[:10]) if rel.published else ""
+        kind = tr(" (préversion)") if rel.prerelease else ""
+        self.lbl_status.configure(text=tr("Une nouvelle version est disponible : {tag}{kind}{date}{size}.").format(tag=rel.tag, kind=kind, date=date, size=size))
+        self.lbl_notes.configure(text=tr("Nouveautés de cette version :"))
         self.lbl_notes.pack(fill="x", before=self.btns)
         self.notes.pack(fill="both", expand=True, padx=14, pady=(2, 0), before=self.btns)
         self.notes.set(rel.body.strip() or "(pas de notes de version)")
@@ -144,7 +145,7 @@ class UpdateDialog(tk.Toplevel):
         self._busy = True
         self.cancel.clear()
         self.pb.configure(mode="determinate", value=0, maximum=100)
-        self.lbl_status.configure(text=f"Téléchargement de {asset.name}…")
+        self.lbl_status.configure(text=tr("Téléchargement de {name}…").format(name=asset.name))
         self._show_buttons(self.btn_cancel_dl)
         dest = updater.downloads_dir() / asset.name
 
@@ -189,24 +190,24 @@ class UpdateDialog(tk.Toplevel):
                     if total:
                         self.pb.configure(value=100 * done / total)
                         self.lbl_status.configure(
-                            text=f"Téléchargement… {updater.human_size(done)} sur {updater.human_size(total)}")
+                            text=tr("Téléchargement… {done} sur {total}").format(done=updater.human_size(done), total=updater.human_size(total)))
                 elif kind == "downloaded":
                     self._busy = False
                     self.downloaded = msg[1]
                     self.pb.configure(value=100)
                     self.lbl_status.configure(
-                        text=f"Téléchargé et vérifié (somme SHA-256 correcte) :\n{self.downloaded}")
+                        text=tr("Téléchargé et vérifié (somme SHA-256 correcte) :\n{path}").format(path=self.downloaded))
                     is_setup = "setup" in self.downloaded.name.lower()
                     self._show_buttons(*( (self.btn_install,) if is_setup else () ), self.btn_folder)
                 elif kind == "cancelled":
                     self._busy = False
                     self.pb.configure(value=0)
-                    self.lbl_status.configure(text="Téléchargement annulé.")
+                    self.lbl_status.configure(text=tr("Téléchargement annulé."))
                     self._show_buttons(self.btn_download, self.btn_github)
                 elif kind == "error":
                     self._busy = False
                     self.pb.configure(value=0)
-                    self.lbl_status.configure(text=f"Échec : {msg[1]}")
+                    self.lbl_status.configure(text=tr("Échec : {err}").format(err=msg[1]))
                     self._show_buttons(self.btn_download, self.btn_github)
         except queue.Empty:
             pass
@@ -230,7 +231,7 @@ class UpdateDialog(tk.Toplevel):
         try:
             updater.run_installer(self.downloaded, silent=installed)
         except OSError as e:
-            self.lbl_status.configure(text=f"Impossible de lancer l'installateur : {e}")
+            self.lbl_status.configure(text=tr("Impossible de lancer l'installateur : {e}").format(e=e))
             return
         self._closed = True
         self.destroy()
@@ -241,7 +242,7 @@ class AboutDialog(tk.Toplevel):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
-        self.title(f"À propos de {APP_NAME}")
+        self.title(tr("À propos de {app}").format(app=APP_NAME))
         self.geometry("520x380")
         self.resizable(False, False)
         self.transient(app)
@@ -256,13 +257,13 @@ class AboutDialog(tk.Toplevel):
             except tk.TclError:
                 pass
         ttk.Label(body, text=APP_NAME, style="Title.TLabel").grid(row=0, column=1, sticky="w")
-        ttk.Label(body, text=f"Version {__version__}").grid(row=1, column=1, sticky="w")
-        ttk.Label(body, text="Diagnostic DeviceNet pour automates Logix\n(scanner 1769-SDN/B), par EtherNet/IP ou série DF1.",
+        ttk.Label(body, text=tr("Version {v}").format(v=__version__)).grid(row=1, column=1, sticky="w")
+        ttk.Label(body, text=tr("Diagnostic DeviceNet pour automates Logix\n(scanner 1769-SDN/B), par EtherNet/IP ou série DF1."),
                   justify="left").grid(row=2, column=1, sticky="w", pady=(6, 0))
         link = ttk.Label(body, text=REPO_URL, foreground="#1f5fa8", cursor="hand2")
         link.grid(row=3, column=1, sticky="w", pady=(6, 0))
         link.bind("<Button-1>", lambda _e: webbrowser.open(REPO_URL))
-        ttk.Label(body, text="Licence MIT — © Les contributeurs de DNET Tool", style="Muted.TLabel").grid(
+        ttk.Label(body, text=tr("Licence MIT — © Les contributeurs de DNET Tool"), style="Muted.TLabel").grid(
             row=4, column=0, columnspan=2, sticky="w", pady=(12, 4))
         self.info = ReadOnlyText(body, height=6)
         self.info.grid(row=5, column=0, columnspan=2, sticky="nsew")
@@ -271,9 +272,9 @@ class AboutDialog(tk.Toplevel):
         self.info.set(self.system_info())
         btns = ttk.Frame(self, padding=(16, 0, 16, 14))
         btns.pack(fill="x")
-        ttk.Button(btns, text="Fermer", command=self.destroy).pack(side="right")
-        ttk.Button(btns, text="Copier les informations", command=self.copy_info).pack(side="right", padx=6)
-        ttk.Button(btns, text="Dossier des données", command=lambda: open_folder(app_data_dir())).pack(side="right")
+        ttk.Button(btns, text=tr("Fermer"), command=self.destroy).pack(side="right")
+        ttk.Button(btns, text=tr("Copier les informations"), command=self.copy_info).pack(side="right", padx=6)
+        ttk.Button(btns, text=tr("Dossier des données"), command=lambda: open_folder(app_data_dir())).pack(side="right")
         self.lift()
 
     def system_info(self) -> str:
