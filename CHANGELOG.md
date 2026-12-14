@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.9] - 2026-12-14
+
 - **Langue English, phase 2**: les réglages du site (Général, Connexion, Automate, Noeuds, Options), « Mon entreprise », les fenêtres de mise à jour et À propos, l'import EDS, le panneau des sites et les libellés fixes de la fenêtre principale s'affichent en anglais quand *Options ▸ Langue* est sur English (redémarrage requis). Les en-têtes de tableaux, les bannières calculées, les rapports PDF et les messages d'erreur restent en français pour l'instant (phase 3). Un test vérifie que chaque texte traduisible a son équivalent anglais.
 
 ## [0.2.0-beta.8] - 2026-12-14
