@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.7] - 2026-12-14
+
 - **Standard automate en ST ou en ladder**: `plc/make_l5x.py --language st|ladder|both` génère la routine en texte structuré (comme avant) et/ou en **ladder** (259 échelles en texte neutre à coller, plus un L5X de routine expérimental). Les deux versions utilisent les mêmes tags; le ladder est vérifié par un simulateur dans les tests (même comportement que le ST). Non essayé dans Studio 5000: à valider sur une copie du projet.
 - **Programme à importer**: le paquet contient maintenant `DNET_Programme_ST.L5X` et `DNET_Programme_Ladder.L5X`, un **programme complet** (`DNET_Diag`, tags et routine inclus) qu'on importe d'un clic droit sur une tâche (*Import Program…*): aucune modification de la logique existante, pas de JSR. Le nom se règle avec `--import-program`; le champ *Programme* des réglages du site doit porter ce nom. Les fichiers `DNET_programme_complet*.L5X` sont remplacés. Non essayé dans Studio 5000; la méthode « ajouter une routine » reste disponible.
 - **Guide PDF d'installation** dans le paquet automate (`Instructions_installation_automate.pdf`), généré avec le scanner, le programme et le profil réellement utilisés; il aide à choisir ST ou ladder et donne la marche à suivre. Il est aussi installé dans le dossier « Standard automate ».
