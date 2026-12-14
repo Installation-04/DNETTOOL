@@ -4,6 +4,10 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.11] - 2026-12-14
+
+- **Import Studio 5000 (ST) corrigé**: les lignes vides de la routine ST étaient écrites sans bloc CDATA et Logix Designer refusait le fichier (« Line 69: Required CDATA for element 'Line' was missing », erreur 12740, rapportée sur Studio 5000 v36). Un test vérifie maintenant que chaque `Line`, `Text` et `Description` des L5X générés a son CDATA. Le programme ladder, lui, a fait planter Logix Designer V36.03 (erreur 0x80004003) lors d'un essai: cause pas encore trouvée, à diagnostiquer avec un nouvel essai.
+
 ## [0.2.0-beta.10] - 2026-12-14
 
 - **Langue English, phase 3 (début)**: les en-têtes de tous les tableaux (noeuds, journal, session, statistiques, historique, diagnostic, codes) et les états (« EN DÉFAUT », « Avertissement », gravités) s'affichent en anglais. Restent en français: les bannières et messages calculés, les rapports PDF et les textes d'explication des codes.
