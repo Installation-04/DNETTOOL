@@ -41,11 +41,13 @@ def test_spec_matches_requirements(spec):
 @pytest.mark.parametrize("scanner", ["Local:1", "Local:4", "SDN_Remote"])
 def test_generate_all_files(tmp_path, scanner):
     files = m.generate(scanner, "MainProgram", "DNET_STATUS", "PCL_200", out_dir=tmp_path)
-    assert set(files) == {"DNET_Event_UDT.L5X", "DNET_tags.csv", "DNET_STATUS.st", "DNET_programme_complet.L5X"}
+    assert set(files) == {"DNET_Event_UDT.L5X", "DNET_tags.csv", "DNET_STATUS.st", "DNET_Programme_ST.L5X",
+                          "DNET_STATUS_ladder.txt", "DNET_STATUS_ladder.L5X", "DNET_Programme_Ladder.L5X",
+                          "Instructions_installation_automate.pdf"}
     st = (tmp_path / "DNET_STATUS.st").read_text(encoding="utf-8")
     assert "{SCANNER}" not in st and f"{scanner}:I.Status.DeviceStatus[i]" in st
     assert "Local:1" not in st or scanner == "Local:1"
-    for f in ("DNET_Event_UDT.L5X", "DNET_programme_complet.L5X"):
+    for f in ("DNET_Event_UDT.L5X", "DNET_Programme_ST.L5X"):
         ET.parse(tmp_path / f)                              # XML bien formé
 
 
@@ -65,7 +67,7 @@ def test_udt_l5x_structure(tmp_path):
 @pytest.mark.parametrize("scope", ["program", "controller"])
 def test_full_l5x_tag_scope(tmp_path, scope):
     m.generate("Local:1", "MainProgram", "DNET_STATUS", "PCL_200", tag_scope=scope, out_dir=tmp_path)
-    c = ET.parse(tmp_path / "DNET_programme_complet.L5X").getroot().find("Controller")
+    c = ET.parse(tmp_path / "DNET_Programme_ST.L5X").getroot().find("Controller")
     prog = c.find("Programs/Program")
     in_prog = prog.find("Tags") is not None
     in_ctrl = c.find("Tags") is not None
@@ -76,6 +78,7 @@ def test_full_l5x_tag_scope(tmp_path, scope):
     assert ver.find("Data[@Format='L5K']").text == "1"
     assert next(t for t in tags if t.get("Name") == "DNET_Log").get("DataType") == "DNET_Event"
     assert prog.get("MainRoutineName") == "DNET_STATUS"
+    assert prog.get("Name") == "DNET_Diag" and prog.get("Name") != "MainProgram"      # programme à importer, distinct de l'existant
     lines = prog.findall("Routines/Routine/STContent/Line")
     assert [int(x.get("Number")) for x in lines] == list(range(len(lines)))
 

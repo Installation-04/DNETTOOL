@@ -2,7 +2,7 @@
 
 Version du standard: **1** (`DNET_StdVersion`). L'application DNET Tool lit cette valeur et avertit si elle est absente ou plus récente que celle qu'il supporte.
 
-Le standard ajoute à l'automate (CompactLogix / ControlLogix) une routine ST qui suit les fautes d'un scanner DeviceNet 1769-SDN/B (ou 1756-DNB): compteurs par noeud, journal circulaire des 20 dernières fautes avec heure d'apparition et de disparition. L'outil Windows lit ces tags par EtherNet/IP.
+Le standard ajoute à l'automate (CompactLogix / ControlLogix) une routine, **en texte structuré (ST) ou en ladder au choix**, qui suit les fautes d'un scanner DeviceNet 1769-SDN/B (ou 1756-DNB): compteurs par noeud, journal circulaire des 20 dernières fautes avec heure d'apparition et de disparition. L'outil Windows lit ces tags par EtherNet/IP.
 
 ## Ce dont on a besoin
 
@@ -22,11 +22,15 @@ python plc/make_l5x.py --scanner "Local:1" --program MainProgram --routine DNET_
 | Option | Rôle |
 |---|---|
 | `--scanner` | Chemin du scanner, ex. `Local:1`, `Local:4` ou `SDN_Remote` |
-| `--program` | Programme qui reçoit la routine (et les tags en scope programme) |
+| `--import-program` | Nom du **programme à importer** (défaut `DNET_Diag`); avec `--tag-scope program`, c'est la valeur du champ *Programme* des réglages du site dans DNET Tool |
+| `--program` | Programme **existant** qui reçoit la routine (méthode alternative) et dont le nom sert au scope du CSV de tags |
 | `--routine` | Nom de la routine (défaut `DNET_STATUS`) |
 | `--controller-name` | Nom du contrôleur (informatif dans les L5X) |
 | `--tag-scope` | `program` (défaut) ou `controller`: où créer les tags |
 | `--sw-revision` | Révision Logix du fichier (défaut `20.00`). Un fichier plus ancien s'importe dans un Studio plus récent, pas l'inverse |
+| `--language` | `st`, `ladder` ou `both` (défaut): quelle version de la routine générer |
+| `--profile` | Disposition des tags du scanner: `sdn_sint` (défaut) ou `sdn_int`, voir *Compatibilité entre versions* |
+| `--no-guide` | Ne pas générer le guide PDF |
 
 Fichiers produits:
 
@@ -34,23 +38,60 @@ Fichiers produits:
 |---|---|
 | `DNET_Event_UDT.L5X` | Type de données `DNET_Event` |
 | `DNET_tags.csv` | Les 14 tags avec descriptions (format Tag Import/Export) |
-| `DNET_STATUS.st` | Texte de la routine, `{SCANNER}` déjà remplacé |
-| `DNET_programme_complet.L5X` | **Expérimental**: UDT + tags + routine dans un programme. Voir plus bas |
+| `DNET_STATUS.st` | Routine **ST**, chemins du scanner déjà remplacés (copier-coller) |
+| `DNET_STATUS_ladder.txt` | Routine **ladder** en texte neutre, une échelle par ligne (259 échelles: une série par noeud, sans boucle) |
+| `DNET_STATUS_ladder.L5X` | **Expérimental**: la routine ladder à importer (*Add > Import Routine…*) |
+| `DNET_Programme_ST.L5X` | **Programme à importer** (méthode recommandée): tags + routine principale ST. **Expérimental** (non testé dans Studio 5000) |
+| `DNET_Programme_Ladder.L5X` | La même chose avec la routine **ladder**. Même nom de programme: en importer un seul |
+| `Instructions_installation_automate.pdf` | **Guide PDF** d'installation, avec le scanner, le programme et le profil réellement utilisés (demande `reportlab`) |
 
-## 2. Procédure d'installation (voie standard)
+Les deux routines (ST et ladder) utilisent les **mêmes tags**, ont le même comportement et ne doivent pas être installées ensemble: choisir celle que le client préfère lire. Le texte ladder est du *Neutral Text* de Studio 5000: créer une routine **Ladder Diagram**, double-cliquer une échelle vide, passer en édition de texte (*Neutral Text*) et coller. Les tags doivent exister avant de coller. Chaque échelle utilise des adresses constantes (aucune indirection sauf `DNET_Log[DNET_LogIdx]` et `DNET_Log[p]`).
+
+> **Validation.** Le comportement du ladder est vérifié par un simulateur dans les tests (même résultat que la routine ST sur 400 scans aléatoires, mutations détectées). En revanche, ni le collage en texte neutre ni les fichiers L5X de routine/programme n'ont été essayés dans Studio 5000: valider sur une copie du projet. Le collage en texte neutre est décrit par la [documentation Rockwell sur le copier-coller dans l'éditeur ladder](https://www.rockwellautomation.com/en-nz/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/ladder-editor/enter-logic/cut--copy--and-paste-in-the-ladder-editor.html) (collage de texte ASCII ou neutre dans une échelle). L'instruction `FLL` utilisée pour la remise à zéro est décrite dans la [documentation Rockwell de File Fill](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
+
+## 2. Procédure d'installation
+
+### Méthode recommandée: importer le programme
+
+Le fichier `DNET_Programme_ST.L5X` (ou `DNET_Programme_Ladder.L5X`) est un **programme complet** (`DNET_Diag`) avec ses tags et sa routine. Il se planifie dans une tâche et s'exécute seul: **on ne touche pas à la logique existante du client** (pas de JSR à ajouter).
+
+1. **Importer l'UDT** (`DNET_Event_UDT.L5X`: Data Types > User-Defined > clic droit > *Import Data Type…*). À faire d'abord: le programme utilise ce type.
+2. **Choisir la tâche** qui exécutera le programme (tâche continue ou périodique du projet, à confirmer avec le client: la détection se fait au scan).
+3. **Clic droit sur la tâche > *Import Program…*** et choisir le fichier ST ou ladder. Dans la fenêtre *Import Configuration*, garder le nom final `DNET_Diag` (le changer seulement s'il est déjà pris). Selon la [documentation Rockwell PlantPAx](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/proces-rm007_-en-p.pdf), l'import d'un programme se fait par clic droit sur la tâche > *Import Program*, puis la fenêtre *Import Configuration*; le menu exact peut différer selon la version.
+4. **Vérifier** (*Verify Controller*), télécharger, puis contrôler en ligne (`DNET_StdVersion` = 1, `DNET_Now` change à chaque scan).
+5. Dans **DNET Tool** (Réglages du site > Connexion): champ **Programme** = `DNET_Diag` (ou le nom donné à l'import).
+
+Ne pas importer les deux fichiers de programme (ST et ladder): ils portent le même nom. Ces fichiers n'ont **pas été validés dans Studio 5000**: essayer sur une copie du projet; si l'import est refusé, utiliser la méthode alternative.
+
+### Méthode alternative: ajouter une routine à un programme existant (voie sûre)
 
 1. **Importer l'UDT.** Dans l'arborescence: Data Types > User-Defined > clic droit > *Import Data Type…* > `DNET_Event_UDT.L5X`. Vérifier que `DNET_Event` a 5 membres (Node, Code, Active, TimeOn[7], TimeOff[7]).
 2. **Importer les tags.** *Tools > Import Tags…* (selon la version, aussi dans le clic droit de Program Tags / Controller Tags) > `DNET_tags.csv`. Si le scope programme ne correspond pas à un programme existant, l'import le refusera: ajuster `--program`.
 3. **Initialiser** `DNET_StdVersion = 1` (Monitor Tags). Le format CSV ne porte pas de valeur initiale.
-4. **Créer la routine.** Clic droit sur le programme > Add > Routine > type *Structured Text*, nom `DNET_STATUS`. Coller le contenu de `DNET_STATUS.st`.
+4. **Créer la routine.** Clic droit sur le programme > Add > Routine. Version **ST**: type *Structured Text*, nom `DNET_STATUS`, coller `DNET_STATUS.st`. Version **ladder**: type *Ladder Diagram*, nom `DNET_STATUS`, coller `DNET_STATUS_ladder.txt` en mode *Neutral Text* (ou *Import Routine…* avec `DNET_STATUS_ladder.L5X`, expérimental).
 5. **Appeler la routine.** Dans la `MainRoutine` du programme, ajouter un `JSR` vers `DNET_STATUS`, après la logique existante (une fois par scan).
 6. **Vérifier** (Verify Controller): zéro erreur. Si une erreur apparaît, voir *Contraintes Logix* plus bas.
 7. **Télécharger / appliquer** les changements selon la procédure du client.
 8. **Contrôler en ligne:** `DNET_Now` change chaque scan, `DNET_AnyFault` suit le scanner. Provoquer un défaut (débrancher un device en accord avec le client) et regarder `DNET_Count[n]` et `DNET_Log`.
 
-### Voie alternative: L5X complet (expérimentale)
+### Voie alternative: L5X de programme (expérimentale)
 
-`DNET_programme_complet.L5X` crée un programme (nom = `--program`) contenant les tags et la routine, avec l'UDT. Il n'a **pas été validé dans Studio 5000** (le format L5X est strict et non documenté publiquement dans le détail). L'essayer sur une copie du projet: *Logic > Import Program…* (ou clic droit sur le Task). Si l'import échoue, revenir à la voie standard ci-dessus: elle ne dépend que de l'UDT L5X, du CSV et du copier-coller.
+Les fichiers `DNET_Programme_*.L5X` n'ont **pas été validés dans Studio 5000** (le format L5X est strict et non documenté publiquement dans le détail). Si l'import échoue, revenir à la voie standard ci-dessus: elle ne dépend que de l'UDT L5X, du CSV et du copier-coller.
+
+## 2b. Compatibilité entre versions et modules
+
+Les noms et la disposition des tags du scanner peuvent varier selon le module, la version de Logix et le profil de module. Avant d'installer, ouvrir le Tag Editor du client (scope contrôleur) et développer `Local:1:I`; comparer avec ce que la routine lit:
+
+| Tag lu | À vérifier |
+|---|---|
+| `Local:1:I.Fault` | existe |
+| `Local:1:I.StatusRegister.Fault / DeviceFailure / CommFailure / DupNodeFail` | 4 bits existent |
+| `Local:1:I.Status.DeviceStatus[0..63]` | 64 éléments |
+| `Local:1:I.Status.DeviceFailureRegister` | type des éléments: **SINT** (8 bits) ou **INT** (16 bits) |
+
+- **Côté automate (génération)**: `plc/scanner_profiles.json` décrit les dispositions connues. `sdn_sint` (défaut) lit le registre par octets (`DeviceFailureRegister[n].b`, n = noeud / 8). `sdn_int` le lit par mots de 16 bits (n = noeud / 16). Le profil `sdn_int` repose sur une [source tierce](https://industrialmonitordirect.com/blogs/knowledgebase/1769-sdn-devicenet-device-failure-register-monitoring) qui décrit des mots de 0 à 3 avec des bits de 0 à 15; **je n'ai pas trouvé de confirmation Rockwell**, à valider sur le projet. Si les noms diffèrent autrement, ajouter un profil dans ce fichier (chemins, `failure_bits`) et utiliser `--profile`. Le paquet publié contient les deux jeux (`genere-Local1` et `genere-Local1-registre-INT`).
+- **Côté DNET Tool (lecture)**: l'outil lit `I.Status.DeviceStatus`, `I.Status.ScannerAddress`, `I.Status.ScannerStatus`, `I.Status.ScrollingDeviceAddress`, `I.Status.ScrollingDeviceStatus` et `I.StatusRegister.*`. Si le projet du client les nomme autrement, ajouter la clé **`scanner_tags`** au fichier de réglages du site (Fichier ▸ Exporter les réglages de ce site…, puis Importer): par exemple `"scanner_tags": {"dev_status": "I.DeviceStatus", "status_register": "I.SR"}`. Clés permises: `dev_status`, `scanner_address`, `scanner_status`, `scrolling_address`, `scrolling_status`, `status_register`; les valeurs sont des chemins relatifs au module (sans `Local:1:`), les valeurs invalides sont ignorées. Le *Diagnostic* de l'outil nomme les tags introuvables.
+- **Version de Logix**: `--sw-revision` règle la révision du fichier L5X (un fichier plus ancien s'importe dans un Studio plus récent, pas l'inverse). Pour un projet plus ancien que `20.00`, regénérer avec sa révision.
 
 ## 3. Réglages du site dans l'application
 

@@ -1,0 +1,22 @@
+{
+  "_aide": "Disposition des tags d'entrée du scanner DeviceNet (module Local:1:I...). Un profil par variante connue; 'failure_bits' = nombre de bits par élément de DeviceFailureRegister (8 si SINT[8], 16 si INT[4]). Vérifier dans le Tag Editor (Local:1:I > Status > DeviceFailureRegister) quel type le projet du client utilise.",
+  "default": "sdn_sint",
+  "profiles": {
+    "sdn_sint": {
+      "label": "Registre de défaut en octets (SINT[8]) — disposition utilisée par la routine d'origine",
+      "fault": "I.Fault",
+      "status_register": "I.StatusRegister",
+      "failure_register": "I.Status.DeviceFailureRegister",
+      "failure_bits": 8,
+      "device_status": "I.Status.DeviceStatus"
+    },
+    "sdn_int": {
+      "label": "Registre de défaut en mots (INT[4]) — décrit par une source tierce non confirmée par Rockwell",
+      "fault": "I.Fault",
+      "status_register": "I.StatusRegister",
+      "failure_register": "I.Status.DeviceFailureRegister",
+      "failure_bits": 16,
+      "device_status": "I.Status.DeviceStatus"
+    }
+  }
+}

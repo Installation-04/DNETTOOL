@@ -4,6 +4,13 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.7] - 2026-12-14
+
+- **Standard automate en ST ou en ladder**: `plc/make_l5x.py --language st|ladder|both` génère la routine en texte structuré (comme avant) et/ou en **ladder** (259 échelles en texte neutre à coller, plus un L5X de routine expérimental). Les deux versions utilisent les mêmes tags; le ladder est vérifié par un simulateur dans les tests (même comportement que le ST). Non essayé dans Studio 5000: à valider sur une copie du projet.
+- **Programme à importer**: le paquet contient maintenant `DNET_Programme_ST.L5X` et `DNET_Programme_Ladder.L5X`, un **programme complet** (`DNET_Diag`, tags et routine inclus) qu'on importe d'un clic droit sur une tâche (*Import Program…*): aucune modification de la logique existante, pas de JSR. Le nom se règle avec `--import-program`; le champ *Programme* des réglages du site doit porter ce nom. Les fichiers `DNET_programme_complet*.L5X` sont remplacés. Non essayé dans Studio 5000; la méthode « ajouter une routine » reste disponible.
+- **Guide PDF d'installation** dans le paquet automate (`Instructions_installation_automate.pdf`), généré avec le scanner, le programme et le profil réellement utilisés; il aide à choisir ST ou ladder et donne la marche à suivre. Il est aussi installé dans le dossier « Standard automate ».
+- **Compatibilité entre versions Rockwell**: la disposition des tags du scanner est décrite par des **profils** (`plc/scanner_profiles.json`: registre de défaut en octets `sdn_sint` ou en mots `sdn_int`, option `--profile`); le paquet publié contient les deux jeux de fichiers. Côté outil, la clé **`scanner_tags`** des réglages du site permet de changer les chemins de tags du scanner lus par DNET Tool (voir docs/STANDARD.md, section 2b).
+
 ## [0.2.0-beta.6] - 2026-12-14
 
 - **Interface en anglais, phase 1**: **Options ▸ Langue** permet de choisir Français ou English (appliqué au prochain démarrage; le français reste par défaut). Cette première phase traduit les **menus, la barre d'outils, les onglets et l'état de connexion**. Le reste (dialogues, rapports PDF, messages) est encore en français et sera traduit dans les versions suivantes.

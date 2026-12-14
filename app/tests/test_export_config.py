@@ -252,3 +252,19 @@ def test_pdf_embeds_note_photos(tmp_path, demo_vm):
     pdf_report(plain, demo_vm, notes)
     pdf_report(with_photo, demo_vm, notes, attachments_root=root)
     assert with_photo.stat().st_size > plain.stat().st_size + 500                # la photo est dans le PDF
+
+
+def test_scanner_tags_override_roundtrip_and_validation(tmp_path):
+    from dnet_diag.config import SCANNER_TAG_DEFAULTS, clean_scanner_tags, config_from_dict, config_to_dict
+    cfg = Config()
+    assert cfg.scanner_path("dev_status") == SCANNER_TAG_DEFAULTS["dev_status"] and config_to_dict(cfg)["scanner_tags"] == {}
+    d = {"scanner_tags": {"dev_status": "I.DeviceStatus", "status_register": "I.StatusRegister",   # 2e = valeur par défaut
+                          "inconnu": "I.X", "scanner_status": "I.Status; DROP", "scrolling_status": "{x}",
+                          "scanner_address": ""}}
+    c = config_from_dict(d)
+    assert c.scanner_tags == {"dev_status": "I.DeviceStatus"}
+    assert c.scanner_path("dev_status") == "I.DeviceStatus" and c.scanner_path("scanner_status").endswith("ScannerStatus")
+    again = config_from_dict(config_to_dict(c))
+    assert again.scanner_tags == c.scanner_tags
+    assert clean_scanner_tags(None) == {} and clean_scanner_tags({"dev_status": "I.A[3].B"}) == {"dev_status": "I.A[3].B"}
+    assert config_from_dict({"scanner_tags": "pas un dict"}).scanner_tags == {}

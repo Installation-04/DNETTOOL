@@ -63,7 +63,7 @@ pip install -r requirements.txt
 python run_dnet_diag.py --demo
 ```
 
-To install the **PLC standard** in a client's project, use the `Standard automate` folder of the installation (or `DNET-Standard-automate.zip` from the release, or `python plc/make_l5x.py`) and follow the [step-by-step guide](docs/STANDARD.md) (in French).
+To install the **PLC standard** in a client's project, use the `Standard automate` folder of the installation (or `DNET-Standard-automate.zip` from the release, or `python plc/make_l5x.py`) and follow the [step-by-step guide](docs/STANDARD.md) (in French) or the PDF guide `Instructions_installation_automate.pdf` in the package. The routine comes in **ST or ladder**, your choice.
 
 <details>
 <summary>Command-line options</summary>

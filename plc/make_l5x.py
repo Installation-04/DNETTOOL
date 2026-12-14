@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Génère le standard DNET pour Studio 5000 à partir de tags.json et dnet_status.st.
 
-Fichiers produits (dans --out-dir):
-  DNET_Event_UDT.L5X          UDT DNET_Event (Import Data Type)
-  DNET_tags.csv               tags, format "Tag Import/Export" de Studio 5000
-  DNET_STATUS.st              routine ST avec {SCANNER} remplacé (copier-coller)
-  DNET_programme_complet.L5X  EXPÉRIMENTAL: programme complet (UDT + tags + routine)
+Fichiers produits (dans --out-dir; --language st | ladder | both):
+  DNET_Event_UDT.L5X               UDT DNET_Event (Import Data Type)
+  DNET_tags.csv                    tags, format "Tag Import/Export" de Studio 5000
+  DNET_STATUS.st                   routine ST (copier-coller)
+  DNET_STATUS_ladder.txt           routine ladder, une échelle par ligne (texte neutre, copier-coller)
+  DNET_STATUS_ladder.L5X           EXPÉRIMENTAL: routine ladder à importer (Import Routine)
+  DNET_Programme_ST.L5X            PROGRAMME à importer (clic droit sur une tâche > Import Program…), routine ST
+  DNET_Programme_Ladder.L5X        PROGRAMME à importer, routine ladder (même nom de programme: en choisir un)
+  Instructions_installation_automate.pdf  guide d'installation (si reportlab est installé)
+
+--profile choisit la disposition des tags du scanner (plc/scanner_profiles.json).
 
 Aucune dépendance externe (Python 3.8+).
 """
@@ -31,8 +37,33 @@ def load_spec(path: Path = HERE / "tags.json") -> dict:
         return json.load(f)
 
 
-def render_st(scanner: str, st_path: Path = HERE / "dnet_status.st") -> str:
-    text = st_path.read_text(encoding="utf-8").replace("{SCANNER}", scanner)
+def load_profiles(path: Path = HERE / "scanner_profiles.json") -> dict:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def resolve_profile(name: str = "", path: Path = HERE / "scanner_profiles.json") -> dict:
+    data = load_profiles(path)
+    key = name or data["default"]
+    if key not in data["profiles"]:
+        raise ValueError(f"Profil de scanner inconnu: {key!r} (choix: {', '.join(data['profiles'])})")
+    prof = dict(data["profiles"][key])
+    prof["name"] = key
+    return prof
+
+
+def scanner_paths(scanner: str, profile: dict) -> dict:
+    """Chemins complets des tags du scanner (ex. Local:1:I.Status.DeviceStatus)."""
+    return {"FAULT": f"{scanner}:{profile['fault']}", "SREG": f"{scanner}:{profile['status_register']}",
+            "FAILREG": f"{scanner}:{profile['failure_register']}",
+            "DEVSTATUS": f"{scanner}:{profile['device_status']}", "BITS": str(int(profile["failure_bits"]))}
+
+
+def render_st(scanner: str, st_path: Path = HERE / "dnet_status.st", profile: dict = None) -> str:
+    profile = profile or resolve_profile()
+    text = st_path.read_text(encoding="utf-8")
+    for key, val in scanner_paths(scanner, profile).items():
+        text = text.replace("{" + key + "}", val)
     if "{" in text:
         raise ValueError("Marqueur {…} non résolu dans la routine ST")
     return text.rstrip("\n") + "\n"
@@ -144,6 +175,88 @@ def full_l5x(spec, ctrl, sw_rev, program, routine, tag_scope, st_text) -> str:
     return _root("Program", program, ctrl, sw_rev, body)
 
 
+# ------------------------------------------------------------------------ ladder
+LOG_SIZE = 20
+STATUS_BITS = ("Fault", "DeviceFailure", "CommFailure", "DupNodeFail")
+
+
+def ladder_rungs(scanner: str, profile: dict = None) -> list:
+    """Routine ladder équivalente à dnet_status.st, dépliée par noeud (adresses constantes, sans boucle).
+
+    Chaque rung est du texte neutre Logix (une instruction après l'autre, terminé par « ; »).
+    """
+    profile = profile or resolve_profile()
+    pa = scanner_paths(scanner, profile)
+    bits = int(pa["BITS"])
+    rungs = ["GSV(WallClockTime,,LocalDateTime,DNET_Now[0]);"]
+    branch = ",".join([f"NEQ({pa['FAULT']},0)"] + [f"XIC({pa['SREG']}.{b})" for b in STATUS_BITS])
+    rungs.append(f"[{branch}]OTE(DNET_AnyFault);")
+    for i in range(64):
+        w, b = divmod(i, bits)
+        rungs.append(f"XIC({pa['FAILREG']}[{w}].{b})OTE(DNET_Failed[{i}]);")
+        rungs.append(
+            f"XIC(DNET_Failed[{i}])XIO(DNET_FailedPrev[{i}])"
+            f"ADD(DNET_Count[{i}],1,DNET_Count[{i}])"
+            f"ADD(DNET_LogIdx,1,DNET_LogIdx)MOD(DNET_LogIdx,{LOG_SIZE},DNET_LogIdx)"
+            f"MOV({i},DNET_Log[DNET_LogIdx].Node)"
+            f"MOV({pa['DEVSTATUS']}[{i}],DNET_Log[DNET_LogIdx].Code)"
+            f"OTL(DNET_Log[DNET_LogIdx].Active)"
+            f"COP(DNET_Now[0],DNET_Log[DNET_LogIdx].TimeOn[0],7)"
+            f"MOV(DNET_LogIdx,DNET_LogPos[{i}]);")
+        rungs.append(
+            f"XIO(DNET_Failed[{i}])XIC(DNET_FailedPrev[{i}])"
+            f"MOV(DNET_LogPos[{i}],p)"
+            f"COP(DNET_Now[0],DNET_Log[p].TimeOff[0],7)"
+            f"OTU(DNET_Log[p].Active);")
+        rungs.append(f"XIC(DNET_Failed[{i}])OTE(DNET_FailedPrev[{i}]);")
+    rungs.append("XIC(DNET_ResetCmd)FLL(0,DNET_Count[0],64)OTU(DNET_ResetCmd);")
+    return rungs
+
+
+def check_ladder_rules(rungs: list, spec: dict) -> list:
+    """Contrôles de forme (parenthèses, « ; » final) + chaque tag DNET_ utilisé existe dans tags.json."""
+    problems = []
+    known = {t["name"] for t in spec["tags"]}
+    for n, r in enumerate(rungs):
+        if not r.endswith(";") or r.count("(") != r.count(")") or r.count("[") != r.count("]"):
+            problems.append(f"Rung {n}: parenthèses/crochets ou « ; » final incorrects")
+        for m in re.finditer(r"\[([^\]]*)\]", r):
+            if "[" in m.group(1) and not m.group(1).startswith(("NEQ", "XIC")):
+                problems.append(f"Rung {n}: index de tableau contenant un autre tableau: {m.group(0)}")
+        for name in set(re.findall(r"\bDNET_\w+", r)):
+            if name not in known:
+                problems.append(f"Rung {n}: tag utilisé mais absent de tags.json: {name}")
+    return problems
+
+
+def ladder_rll_xml(rungs: list, routine: str, use: str = "") -> str:
+    out = [f'<Routine{use} Name="{routine}" Type="RLL">', "<RLLContent>"]
+    for n, r in enumerate(rungs):
+        out.append(f'<Rung Number="{n}" Type="N">\n<Text>{_cdata(r)}</Text>\n</Rung>')
+    out += ["</RLLContent>", "</Routine>"]
+    return "\n".join(out)
+
+
+def ladder_routine_l5x(rungs, ctrl, sw_rev, program, routine) -> str:
+    """Routine seule, pour Import Routine (clic droit sur le programme > Add > Import Routine…)."""
+    body = (f'<Programs Use="Context">\n<Program Use="Context" Name="{program}">\n<Routines Use="Context">\n'
+            f'{ladder_rll_xml(rungs, routine, use=' Use="Target"')}\n'
+            f'</Routines>\n</Program>\n</Programs>')
+    return _root("Routine", routine, ctrl, sw_rev, body)
+
+
+def full_ladder_l5x(spec, ctrl, sw_rev, program, routine, tag_scope, rungs) -> str:
+    tags = "\n".join(tag_xml(t) for t in spec["tags"])
+    dts = f'<DataTypes Use="Context">\n{udt_xml(spec, use=' Use="Context"')}\n</DataTypes>'
+    routine_xml = f"<Routines>\n{ladder_rll_xml(rungs, routine)}\n</Routines>"
+    ctrl_tags = f'<Tags Use="Context">\n{tags}\n</Tags>\n' if tag_scope == "controller" else ""
+    prog_tags = f"<Tags>\n{tags}\n</Tags>\n" if tag_scope == "program" else ""
+    body = (f'{dts}\n{ctrl_tags}<Programs Use="Context">\n'
+            f'<Program Use="Target" Name="{program}" TestEdits="false" MainRoutineName="{routine}" '
+            f'Disabled="false" UseAsFolder="false">\n{prog_tags}{routine_xml}\n</Program>\n</Programs>')
+    return _root("Program", program, ctrl, sw_rev, body)
+
+
 # ----------------------------------------------------------------------------- CSV
 def tags_csv(spec, ctrl, sw_rev, scope_name: str) -> str:
     """Format 'Tag Import/Export' de Studio 5000. scope_name vide = contrôleur."""
@@ -163,53 +276,102 @@ def tags_csv(spec, ctrl, sw_rev, scope_name: str) -> str:
 
 
 # ----------------------------------------------------------------------------- main
+LANGUAGES = ("st", "ladder", "both")
+
+
 def generate(scanner, program, routine, controller, tag_scope="program", sw_rev=DEFAULT_SW_REV,
-             out_dir=Path("out"), spec_path=HERE / "tags.json", st_path=HERE / "dnet_status.st") -> dict:
+             out_dir=Path("out"), spec_path=HERE / "tags.json", st_path=HERE / "dnet_status.st",
+             language="both", profile="", guide=True, import_program="DNET_Diag") -> dict:
     for label, val, rx in (("--scanner", scanner, SCANNER_RE), ("--program", program, NAME_RE),
+                           ("--import-program", import_program, NAME_RE),
                            ("--routine", routine, NAME_RE), ("--controller-name", controller, NAME_RE)):
         if not rx.match(val):
             raise ValueError(f"{label} invalide: {val!r}")
+    if language not in LANGUAGES:
+        raise ValueError(f"--language invalide: {language!r} (st, ladder ou both)")
+    prof = resolve_profile(profile)
     spec = load_spec(spec_path)
-    st = render_st(scanner, st_path)
-    problems = check_st_rules(st, spec)
-    if problems:
-        raise ValueError("Routine ST non conforme:\n  " + "\n  ".join(problems))
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     files = {
         "DNET_Event_UDT.L5X": udt_l5x(spec, controller, sw_rev),
         "DNET_tags.csv": tags_csv(spec, controller, sw_rev, program if tag_scope == "program" else ""),
-        f"{routine}.st": st,
-        "DNET_programme_complet.L5X": full_l5x(spec, controller, sw_rev, program, routine, tag_scope, st),
     }
+    if language in ("st", "both"):
+        st = render_st(scanner, st_path, prof)
+        problems = check_st_rules(st, spec)
+        if problems:
+            raise ValueError("Routine ST non conforme:\n  " + "\n  ".join(problems))
+        files[f"{routine}.st"] = st
+        files["DNET_Programme_ST.L5X"] = full_l5x(spec, controller, sw_rev, import_program, routine, tag_scope, st)
+    if language in ("ladder", "both"):
+        rungs = ladder_rungs(scanner, prof)
+        problems = check_ladder_rules(rungs, spec)
+        if problems:
+            raise ValueError("Routine ladder non conforme:\n  " + "\n  ".join(problems[:10]))
+        files[f"{routine}_ladder.txt"] = "\r\n".join(rungs) + "\r\n"
+        files[f"{routine}_ladder.L5X"] = ladder_routine_l5x(rungs, controller, sw_rev, program, routine)
+        files["DNET_Programme_Ladder.L5X"] = full_ladder_l5x(spec, controller, sw_rev, import_program, routine,
+                                                                     tag_scope, rungs)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
         if name.endswith(".L5X"):
             ET.fromstring(content.encode("utf-8"))      # au minimum: XML bien formé
         # CSV en Windows-1252 sans BOM (encodage ANSI de l'import de tags de Studio 5000)
         (out_dir / name).write_bytes(content.encode("cp1252" if name.endswith(".csv") else "utf-8"))
-    return {name: out_dir / name for name in files}
+    result = {name: out_dir / name for name in files}
+    if guide:
+        pdf = _write_guide(out_dir, scanner, program, routine, controller, tag_scope, sw_rev, language, prof,
+                           list(files), len(ladder_rungs(scanner, prof)) if language != "st" else 0, import_program)
+        if pdf is not None:
+            result[pdf.name] = pdf
+    return result
+
+
+def _write_guide(out_dir, scanner, program, routine, controller, tag_scope, sw_rev, language, prof, names, n_rungs,
+                 import_program="DNET_Diag"):
+    """Guide PDF d'installation; ignoré (avec un avis) si reportlab n'est pas installé."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("make_guide_pdf", HERE / "make_guide_pdf.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.build_guide(Path(out_dir) / mod.GUIDE_NAME, scanner=scanner, program=program, routine=routine,
+                               controller=controller, tag_scope=tag_scope, sw_rev=sw_rev, language=language,
+                               profile=prof, files=names, n_rungs=n_rungs, import_program=import_program)
+    except ImportError:
+        print("Avis: reportlab absent, le guide PDF n'a pas été généré (pip install reportlab).", file=sys.stderr)
+        return None
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scanner", default="Local:1", help='chemin du scanner, ex. "Local:1" ou SDN_Remote')
-    ap.add_argument("--program", default="MainProgram", help="programme qui reçoit la routine (et les tags si --tag-scope program)")
+    ap.add_argument("--program", default="MainProgram",
+                    help="programme EXISTANT qui reçoit la routine (méthode alternative: copier-coller / import de routine)")
+    ap.add_argument("--import-program", default="DNET_Diag",
+                    help="nom du PROGRAMME à importer (méthode recommandée); avec --tag-scope program, "
+                         "c'est la valeur du champ « Programme » des réglages du site dans DNET Tool")
     ap.add_argument("--routine", default="DNET_STATUS", help="nom de la routine")
     ap.add_argument("--controller-name", default="Controller", help="nom du contrôleur (informatif)")
     ap.add_argument("--tag-scope", choices=["program", "controller"], default="program")
     ap.add_argument("--sw-revision", default=DEFAULT_SW_REV, help="révision Logix du fichier (ex. 20.00, 32.00)")
+    ap.add_argument("--language", choices=LANGUAGES, default="both",
+                    help="st, ladder ou both (défaut): quelles versions de la routine générer")
+    ap.add_argument("--profile", default="", help="disposition des tags du scanner (voir scanner_profiles.json)")
+    ap.add_argument("--no-guide", action="store_true", help="ne pas générer le guide PDF")
     ap.add_argument("--out-dir", default="out")
     a = ap.parse_args(argv)
     try:
         files = generate(a.scanner, a.program, a.routine, a.controller_name, a.tag_scope,
-                         a.sw_revision, Path(a.out_dir))
+                         a.sw_revision, Path(a.out_dir), language=a.language, profile=a.profile,
+                         guide=not a.no_guide, import_program=a.import_program)
     except ValueError as e:
         print(f"Erreur: {e}", file=sys.stderr)
         return 2
     for name, p in files.items():
         print(f"  {p}")
-    print("\nVoir docs/STANDARD.md. Rappel: le L5X complet est EXPÉRIMENTAL (non testé dans Studio 5000);")
-    print("la voie sûre est: UDT .L5X + tags .csv + routine .st (copier-coller).")
+    print("\nVoir docs/STANDARD.md et le guide PDF. Rappel: les L5X de programme/routine sont EXPÉRIMENTAUX")
+    print("(non testés dans Studio 5000); la voie de repli: UDT .L5X + tags .csv + routine .st ou ladder (copier-coller).")
     return 0
 
 

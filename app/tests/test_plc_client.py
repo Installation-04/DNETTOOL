@@ -212,3 +212,11 @@ def test_poller_write_roundtrip():
     p.stop()
     assert any(m[0] == "write" and m[1] for m in msgs)
     assert sum(src._counts) == 0
+
+
+def test_scanner_tag_override_changes_requested_tags():
+    cfg = Config(plc_ip="1.2.3.4", scanner="Local:2", scanner_tags={"dev_status": "I.DeviceStatus", "status_register": "I.SR"})
+    std, sc = source(cfg, FakePLC({}))._tag_lists()
+    assert sc["dev_status"] == "Local:2:I.DeviceStatus{64}"
+    assert sc["bit_Fault"] == "Local:2:I.SR.Fault"
+    assert sc["scanner_status"] == "Local:2:I.Status.ScannerStatus"       # non surchargé: défaut
