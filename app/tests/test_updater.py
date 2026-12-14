@@ -220,3 +220,94 @@ def test_print_version_helper():
     assert pv.numeric("0.1.0-beta.4") == "0.1.0.4" and pv.numeric("1.2.3") == "1.2.3.0" and pv.numeric("0.2.0-beta.12") == "0.2.0.12"
     with pytest.raises(SystemExit):
         pv.numeric("abc")
+
+
+# ------------------------------------------------------------------ certificats HTTPS (repli de contexte SSL)
+def _self_signed_https_server(tmp_path):
+    import http.server
+    import shutil
+    import ssl
+    import subprocess
+    import threading
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl indisponible")
+    key, crt = tmp_path / "k.pem", tmp_path / "c.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(crt),
+                    "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
+                   check=True, capture_output=True)
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    sctx.load_cert_chain(str(crt), str(key))
+    srv.socket = sctx.wrap_socket(srv.socket, server_side=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, crt
+
+
+def test_open_falls_back_to_next_context_only_on_certificate_failure(tmp_path):
+    import ssl
+    import urllib.request
+    srv, crt = _self_signed_https_server(tmp_path)
+    try:
+        url = f"https://127.0.0.1:{srv.server_address[1]}/"
+        req = urllib.request.Request(url)
+        bad = ssl.create_default_context()                       # ne connaît pas ce certificat
+        good = ssl.create_default_context(cafile=str(crt))
+        with pytest.raises(urllib.error.URLError) as e:
+            up._open(req, 5, contexts=[bad])
+        assert up.is_ssl_error(e.value)
+        with up._open(req, 5, contexts=[bad, good]) as r:   # repli sur le contexte suivant
+            assert r.read() == b"ok"
+    finally:
+        srv.shutdown()
+
+
+def test_open_does_not_retry_on_network_error():
+    import ssl
+    import urllib.request
+    calls = []
+
+    class Ctx(ssl.SSLContext):
+        pass
+    ctx = ssl.create_default_context()
+    orig = urllib.request.urlopen
+
+    def fake(req, timeout=None, context=None):
+        calls.append(context)
+        raise urllib.error.URLError(ConnectionRefusedError("refusé"))
+    urllib.request.urlopen = fake
+    try:
+        with pytest.raises(urllib.error.URLError):
+            up._open(urllib.request.Request("https://x.invalid/"), 1, contexts=[ctx, ssl.create_default_context()])
+    finally:
+        urllib.request.urlopen = orig
+    assert len(calls) == 1                                       # pas de second essai: ce n'est pas un problème de certificat
+
+
+def test_ssl_contexts_verify_certificates():
+    import ssl
+    ctxs = up._ssl_contexts()
+    assert ctxs and all(c.verify_mode == ssl.CERT_REQUIRED and c.check_hostname for c in ctxs)
+
+
+def test_certificate_error_gives_actionable_message():
+    import ssl
+    err = urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed: unable to get local issuer certificate"))
+
+    def boom(url, timeout=0):
+        raise err
+    res = up.check_for_update("0.2.0", fetch=boom)
+    assert res.status == "erreur" and "certificat HTTPS" in res.error and "Voir sur GitHub" in res.error
+    assert "unable to get local issuer certificate" in res.error
+    other = up.check_for_update("0.2.0", fetch=lambda u, timeout=0: (_ for _ in ()).throw(
+        urllib.error.URLError(ConnectionRefusedError("refusé"))))
+    assert "certificat HTTPS" not in other.error and "pare-feu" in other.error

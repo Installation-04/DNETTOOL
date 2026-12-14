@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import threading
@@ -92,10 +93,59 @@ class UpdateResult:
     error: str = ""
 
 
+# ------------------------------------------------------------------------- HTTPS (certificats)
+def _ssl_contexts() -> list:
+    """Contextes SSL à essayer, dans l'ordre.
+
+    1. truststore: validation par le magasin de certificats de l'OS (Windows: CryptoAPI, qui complète les
+       racines manquantes à la demande et connaît les certificats d'entreprise d'un proxy qui inspecte le
+       trafic). 2. Magasin par défaut de Python + paquet de certificats certifi. Un échec de validation du
+       premier contexte déclenche l'essai du suivant (voir _open)."""
+    out = []
+    try:
+        import truststore                       # noqa: PLC0415 (optionnel)
+        out.append(truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
+    except Exception:                           # absent ou non supporté: on passe au suivant
+        pass
+    ctx = ssl.create_default_context()
+    try:
+        import certifi                          # noqa: PLC0415 (optionnel)
+        ctx.load_verify_locations(cafile=certifi.where())
+    except Exception:
+        pass
+    out.append(ctx)
+    return out
+
+
+def is_ssl_error(exc: BaseException) -> bool:
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, ssl.SSLError) or isinstance(exc, ssl.SSLError)
+
+
+def _open(req, timeout: float, contexts=None):
+    """urlopen avec repli de contexte SSL: seul un échec de certificat passe au contexte suivant."""
+    contexts = _ssl_contexts() if contexts is None else contexts
+    last = None
+    for ctx in contexts:
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)    # proxies système pris en compte
+        except (urllib.error.URLError, ssl.SSLError) as e:
+            if not is_ssl_error(e):
+                raise
+            last = e
+    raise last
+
+
+SSL_HELP = ("Le certificat HTTPS de GitHub n'est pas reconnu par ce poste. Cause fréquente: un pare-feu ou un proxy "
+            "d'entreprise qui inspecte le trafic (son certificat doit être installé dans Windows), ou un poste "
+            "dont les certificats racine ne sont pas à jour (Windows Update). En attendant, télécharge la "
+            "version à la main avec le bouton « Voir sur GitHub ».")
+
+
 def _default_fetch(url: str, timeout: float = API_TIMEOUT) -> bytes:
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
                                                "User-Agent": f"{APP_NAME.replace(' ', '-')}/{__version__}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:           # proxies système pris en compte
+    with _open(req, timeout) as r:
         return r.read()
 
 
@@ -138,6 +188,8 @@ def check_for_update(current: str = __version__, repo: str = REPO, include_prere
                404: "Les versions sont introuvables sur GitHub."}.get(e.code, f"GitHub a répondu {e.code}.")
         return UpdateResult("erreur", current, error=msg)
     except (urllib.error.URLError, OSError, TimeoutError) as e:
+        if is_ssl_error(e):
+            return UpdateResult("erreur", current, error=f"{SSL_HELP}\nDétail technique : {e}")
         return UpdateResult("erreur", current, error="Impossible de joindre GitHub (réseau, proxy ou pare-feu). "
                                                      f"Détail technique : {e}")
     best = latest_release(releases, include_prereleases)
@@ -167,7 +219,7 @@ def download_file(url: str, dest: Path, progress: Optional[Callable] = None,
     part = dest.with_name(dest.name + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": f"{APP_NAME.replace(' ', '-')}/{__version__}"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r, open(part, "wb") as f:
+        with _open(req, timeout) as r, open(part, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
             while True:
@@ -185,7 +237,7 @@ def download_file(url: str, dest: Path, progress: Optional[Callable] = None,
         os.replace(part, dest)
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         part.unlink(missing_ok=True)
-        raise UpdateError(f"Téléchargement impossible: {e}") from e
+        raise UpdateError(f"Téléchargement impossible: {SSL_HELP if is_ssl_error(e) else e}") from e
     except BaseException:
         part.unlink(missing_ok=True)
         raise
@@ -234,7 +286,7 @@ def run_installer(path: Path, silent: bool = True) -> None:
 def fetch_text(url: str, timeout: float = API_TIMEOUT) -> str:
     try:
         req = urllib.request.Request(url, headers={"User-Agent": f"{APP_NAME.replace(' ', '-')}/{__version__}"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _open(req, timeout) as r:
             return r.read().decode("utf-8", "replace")
     except (urllib.error.URLError, OSError, TimeoutError) as e:
         raise UpdateError(f"Fichier de contrôle introuvable: {e}") from e

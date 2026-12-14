@@ -107,7 +107,7 @@ class UpdateDialog(tk.Toplevel):
         self.app.update_result = res
         if res.status == "erreur":
             self.lbl_status.configure(text=f"Impossible de vérifier les mises à jour.\n{res.error}")
-            self._show_buttons(self.btn_retry)
+            self._show_buttons(self.btn_retry, self.btn_github)
             return
         self.app.prefs.mark_update_checked()
         rel = res.release
