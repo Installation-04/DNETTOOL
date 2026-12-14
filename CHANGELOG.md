@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+- **Import Studio 5000 v36 corrigé (ladder)**: le L5X du programme redéfinissait le type `DNET_Event` en mode « Context », ce qui faisait planter Logix Designer V36.03 (erreur 0x80004003, « Invalid pointer »), même avec une seule échelle vide. Les programmes ST et ladder **font maintenant référence** au type, comme un export de Studio 5000 (importer d'abord `DNET_Event_UDT.L5X`). Essai réel: le programme ladder s'importe sur Studio 5000 v36.03. Le guide PDF précise que `DNET_tags.csv` ne sert qu'à la méthode alternative (son scope est le programme existant).
+
 ## [0.2.0-beta.11] - 2026-12-14
 
 - **Import Studio 5000 (ST) corrigé**: les lignes vides de la routine ST étaient écrites sans bloc CDATA et Logix Designer refusait le fichier (« Line 69: Required CDATA for element 'Line' was missing », erreur 12740, rapportée sur Studio 5000 v36). Un test vérifie maintenant que chaque `Line`, `Text` et `Description` des L5X générés a son CDATA. Le programme ladder, lui, a fait planter Logix Designer V36.03 (erreur 0x80004003) lors d'un essai: cause pas encore trouvée, à diagnostiquer avec un nouvel essai.

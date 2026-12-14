@@ -119,7 +119,8 @@ def build_guide(path, scanner="Local:1", program="MainProgram", routine="DNET_ST
         f"<b>{import_program if tag_scope == 'program' else '(vide: tags au scope contrôleur)'}</b>; "
         f"scanner = <b>{scanner}</b>."]),
               P("Ne pas importer les deux fichiers de programme (ST et ladder): ils portent le même nom. Le menu "
-                "exact peut différer selon la version de Studio 5000.", small)]
+                "exact peut différer selon la version de Studio 5000. Le fichier DNET_tags.csv ne sert qu'à la méthode "
+                f"alternative 3b (son scope est le programme existant « {program} », pas {import_program}).", small)]
     if language == "both":
         story.append(P("Les deux fichiers de programme font la même chose: importer celui qui correspond à la "
                        "version choisie à la section 1.", small))

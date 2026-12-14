@@ -147,6 +147,16 @@ def _root(target_type: str, target_name: str, ctrl: str, sw_rev: str, body: str)
             '</RSLogix5000Content>\n')
 
 
+def udt_reference_xml(spec: dict) -> str:
+    """Le programme importé ne redéfinit pas le type: il y fait référence (l'UDT s'importe d'abord).
+
+    Redéfinir le type en « Context » dans le L5X du programme faisait planter Logix Designer V36.03
+    (erreur 0x80004003); la référence, comme dans un export de Studio 5000, s'importe sans problème.
+    """
+    u = spec["udt"]["name"]
+    return f'<DataTypes Use="Context">\n<DataType Use="Reference" Name="{u}" Family="NoFamily" Class="User"/>\n</DataTypes>'
+
+
 def udt_l5x(spec, ctrl, sw_rev) -> str:
     target = ' Use="Target"'
     body = f'<DataTypes Use="Context">\n{udt_xml(spec, use=target)}\n</DataTypes>'
@@ -163,8 +173,7 @@ def st_lines_xml(text: str) -> str:
 
 def full_l5x(spec, ctrl, sw_rev, program, routine, tag_scope, st_text) -> str:
     tags = "\n".join(tag_xml(t) for t in spec["tags"])
-    context = ' Use="Context"'
-    dts = f'<DataTypes Use="Context">\n{udt_xml(spec, use=context)}\n</DataTypes>'
+    dts = udt_reference_xml(spec)
     routine_xml = (f'<Routines>\n<Routine Name="{routine}" Type="ST">\n<STContent>\n'
                    f'{st_lines_xml(st_text)}\n</STContent>\n</Routine>\n</Routines>')
     ctrl_tags = f'<Tags Use="Context">\n{tags}\n</Tags>\n' if tag_scope == "controller" else ""
@@ -247,7 +256,7 @@ def ladder_routine_l5x(rungs, ctrl, sw_rev, program, routine) -> str:
 
 def full_ladder_l5x(spec, ctrl, sw_rev, program, routine, tag_scope, rungs) -> str:
     tags = "\n".join(tag_xml(t) for t in spec["tags"])
-    dts = f'<DataTypes Use="Context">\n{udt_xml(spec, use=' Use="Context"')}\n</DataTypes>'
+    dts = udt_reference_xml(spec)
     routine_xml = f"<Routines>\n{ladder_rll_xml(rungs, routine)}\n</Routines>"
     ctrl_tags = f'<Tags Use="Context">\n{tags}\n</Tags>\n' if tag_scope == "controller" else ""
     prog_tags = f"<Tags>\n{tags}\n</Tags>\n" if tag_scope == "program" else ""
