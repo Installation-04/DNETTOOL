@@ -599,6 +599,7 @@ def test_update_dialog_error_offers_retry(real_app):
     d = UpdateDialog(a)
     assert _wait(a, lambda: "Impossible de vérifier" in d.lbl_status.cget("text"))
     assert "Impossible de joindre GitHub" in d.lbl_status.cget("text") and d.btn_retry.winfo_ismapped()
+    assert d.btn_github.winfo_ismapped()                            # télécharger à la main reste possible (ex. erreur de certificat)
     assert a.prefs_ref.get("last_update_check") == ""               # une erreur n'est pas comptée comme vérification
     d.destroy()
 
