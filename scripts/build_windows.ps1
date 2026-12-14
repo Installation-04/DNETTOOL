@@ -18,7 +18,10 @@ pyinstaller --noconfirm --clean --windowed --name DNET_Tool --icon app/assets/dn
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller a échoué" }
 # Mises à jour HTTPS: le magasin de certificats de Windows (truststore) et le paquet certifi doivent être embarqués
 if (-not (Get-ChildItem dist\DNET_Tool -Recurse -Filter cacert.pem -ErrorAction SilentlyContinue)) { throw "certifi (cacert.pem) absent du build" }
-if (-not (Get-ChildItem dist\DNET_Tool -Recurse -Directory -Filter truststore -ErrorAction SilentlyContinue)) { throw "truststore absent du build" }
+# truststore est un module Python (dans l'archive PYZ de l'exécutable): on lit la liste des modules embarqués
+$toc = "build\DNET_Tool\PYZ-00.toc"
+if (-not (Test-Path $toc)) { throw "$toc introuvable (impossible de vérifier truststore)" }
+if (-not (Select-String -Path $toc -Pattern "'truststore'" -Quiet)) { throw "truststore absent du build" }
 $exe = "dist\DNET_Tool\DNET_Tool.exe"
 if (-not (Test-Path $exe)) { throw "$exe introuvable" }
 $p = Start-Process -FilePath $exe -ArgumentList "--version" -PassThru -Wait -NoNewWindow
