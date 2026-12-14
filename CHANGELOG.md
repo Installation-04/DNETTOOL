@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.10] - 2026-12-14
+
 - **Langue English, phase 3 (début)**: les en-têtes de tous les tableaux (noeuds, journal, session, statistiques, historique, diagnostic, codes) et les états (« EN DÉFAUT », « Avertissement », gravités) s'affichent en anglais. Restent en français: les bannières et messages calculés, les rapports PDF et les textes d'explication des codes.
 
 ## [0.2.0-beta.9] - 2026-12-14
