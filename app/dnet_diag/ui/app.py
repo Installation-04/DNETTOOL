@@ -1317,7 +1317,7 @@ class App(tk.Tk):
                     continue
                 dot = {"ok": "● ", "faute": "● ", "avert": "● ", "info": "● "}.get(r.etat, "○ ")
                 items.append((f"n{r.mac}", (
-                    dot + ETAT_LABELS.get(r.etat, r.etat), r.mac, r.nom, r.equip.replace("\n", " "),
+                    dot + tr(ETAT_LABELS.get(r.etat, r.etat)), r.mac, r.nom, r.equip.replace("\n", " "),
                     "—" if r.code is None else r.code, r.info.titre,
                     "—" if r.count is None else r.count,
                     ("heure ? (horloge)" if r.active_event.clock_suspect else format_duration(r.duration))
@@ -1684,7 +1684,7 @@ class App(tk.Tk):
             self._code_items[iid] = ci
             label = "0-63" if ci.code == 0 else ci.code
             items.append((iid, (label, ci.titre, CATEGORIES.get(ci.categorie, ci.categorie),
-                                SEVERITES.get(ci.severite, ci.severite)), ("ok",)))
+                                tr(SEVERITES.get(ci.severite, ci.severite))), ("ok",)))
         sync_tree(self.tree_codes, items)
         if not items:
             self.txt_code.set("Aucun code ne correspond à la recherche.")
@@ -1778,7 +1778,7 @@ class App(tk.Tk):
         self.detail_win.title(tr("Noeud {mac}{nm}").format(mac=row.mac, nm=nm))
         self.detail_title.configure(text=tr("Noeud {mac}{nm}").format(mac=row.mac, nm=nm))
         col = {"faute": p["fault"], "avert": p["warn"], "info": p["info"], "ok": p["ok"]}.get(row.etat, p["off"])
-        self.detail_badge.configure(text=ETAT_LABELS.get(row.etat, row.etat), bg=col)
+        self.detail_badge.configure(text=tr(ETAT_LABELS.get(row.etat, row.etat)), bg=col)
         lines = [f"Code : {row.code if row.code is not None else '—'}  —  {row.info.titre}", "",
                  f"Cause probable :\n{row.info.cause or '—'}", "",
                  f"Action recommandée :\n{row.info.action or '—'}", ""]

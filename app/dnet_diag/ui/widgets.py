@@ -31,7 +31,7 @@ def make_tree(parent, columns: list, selectmode: str = "browse", height: Optiona
     kw = {"height": height} if height else {}
     tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings", selectmode=selectmode, **kw)
     for cid, title, width, anchor, stretch in columns:
-        tree.heading(cid, text=title)
+        tree.heading(cid, text=tr(title))
         tree.column(cid, width=width, anchor=anchor, stretch=stretch, minwidth=40)
     sb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=sb.set)

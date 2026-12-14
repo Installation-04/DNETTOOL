@@ -65,3 +65,17 @@ def test_settings_and_company_dialogs_in_english():
     i18n.set_language("en")
     assert tr("Général") == "General" and tr("Appliquer") == "Apply"
     assert tr("Noeud {mac}{nm}").format(mac=3, nm="") == "Node 3"
+
+
+def test_tree_headings_and_state_labels_in_english():
+    import tkinter as tk
+    from dnet_diag.decoders import ETAT_LABELS
+    from dnet_diag.ui.widgets import make_tree
+    i18n.set_language("en")
+    root = tk.Tk()
+    try:
+        t = make_tree(root, [("a", "Durée moyenne", 80, "w", False), ("b", "Noeud", 60, "w", False)])
+        assert t.heading("a", "text") == "Average duration" and t.heading("b", "text") == "Node"
+    finally:
+        root.destroy()
+    assert tr(ETAT_LABELS["faute"]) == "FAULTED" and tr(ETAT_LABELS["avert"]) == "Warning"
