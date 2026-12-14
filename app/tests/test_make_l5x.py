@@ -121,3 +121,13 @@ def test_every_line_and_text_element_has_cdata(tmp_path):
         for tag in ("Line", "Text", "Description"):
             for hit in re.finditer(rf"<{tag}\b[^>]*>(.*?)</{tag}>", txt, re.S):
                 assert hit.group(1).startswith("<![CDATA["), (f.name, tag, hit.group(1)[:40])
+
+
+@pytest.mark.parametrize("name", ["DNET_Programme_ST.L5X", "DNET_Programme_Ladder.L5X"])
+def test_program_files_reference_the_udt_instead_of_redefining_it(tmp_path, name):
+    """Redéfinir DNET_Event dans le programme faisait planter Logix Designer V36.03 (0x80004003)."""
+    m.generate("Local:1", "MainProgram", "DNET_STATUS", "PCL_200", language="both", out_dir=tmp_path)
+    dts = ET.parse(tmp_path / name).getroot().findall("Controller/DataTypes/DataType")
+    assert len(dts) == 1 and dts[0].get("Use") == "Reference" and dts[0].get("Name") == "DNET_Event"
+    assert not list(dts[0])                                     # aucune définition de membres
+    assert (tmp_path / "DNET_Event_UDT.L5X").exists()           # la définition vient du fichier UDT
