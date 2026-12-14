@@ -108,3 +108,16 @@ def test_invalid_names_rejected(tmp_path, kw):
 def test_main_cli(tmp_path, capsys):
     assert m.main(["--scanner", "Local:1", "--out-dir", str(tmp_path)]) == 0
     assert m.main(["--scanner", "bad name", "--out-dir", str(tmp_path)]) == 2
+
+
+def test_every_line_and_text_element_has_cdata(tmp_path):
+    """Studio 5000 refuse l'import (« Required CDATA for element 'Line' ») si une ligne vide n'a pas de CDATA."""
+    import re
+    out = tmp_path
+    m.main(["--language", "both", "--out-dir", str(out), "--no-guide"])
+    for f in out.glob("*.L5X"):
+        txt = f.read_text(encoding="utf-8")
+        assert not re.search(r"<(Line|Text|Description)\b[^>]*/>", txt), f.name
+        for tag in ("Line", "Text", "Description"):
+            for hit in re.finditer(rf"<{tag}\b[^>]*>(.*?)</{tag}>", txt, re.S):
+                assert hit.group(1).startswith("<![CDATA["), (f.name, tag, hit.group(1)[:40])

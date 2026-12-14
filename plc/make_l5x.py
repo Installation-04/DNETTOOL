@@ -156,8 +156,8 @@ def udt_l5x(spec, ctrl, sw_rev) -> str:
 def st_lines_xml(text: str) -> str:
     lines = []
     for i, line in enumerate(text.rstrip("\n").split("\n")):
-        lines.append(f'<Line Number="{i}"/>' if not line.strip()
-                     else f'<Line Number="{i}">{_cdata(line.rstrip())}</Line>')
+        # Studio 5000 exige un bloc CDATA même pour une ligne vide (« Required CDATA for element 'Line' »)
+        lines.append(f'<Line Number="{i}">{_cdata(line.rstrip())}</Line>')
     return "\n".join(lines)
 
 
