@@ -79,3 +79,29 @@ def test_tree_headings_and_state_labels_in_english():
     finally:
         root.destroy()
     assert tr(ETAT_LABELS["faute"]) == "FAULTED" and tr(ETAT_LABELS["avert"]) == "Warning"
+
+
+def test_help_guide_opens_the_pdf_not_the_markdown(tmp_path, monkeypatch):
+    """Aide ▸ Guide d'installation: le PDF installé; à défaut, la page des releases (jamais le .md)."""
+    import os
+    import sys
+    from types import SimpleNamespace
+    from dnet_diag.ui import app as appmod
+
+    opened, browsed = [], []
+    monkeypatch.setattr(os, "startfile", lambda p: opened.append(p), raising=False)
+    monkeypatch.setattr(appmod.webbrowser, "open", lambda u: browsed.append(u))
+    fake = SimpleNamespace(GUIDE_PDF=appmod.App.GUIDE_PDF)
+    fake.guide_path = lambda: appmod.App.guide_path(fake)
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "DNET_Tool.exe"))
+    appmod.App.open_guide(fake)                                   # PDF absent -> page des releases
+    assert not opened and browsed and browsed[0].endswith("/releases/latest") and ".md" not in browsed[0]
+
+    pdf = tmp_path / "Standard automate" / "Instructions_installation_automate.pdf"
+    pdf.parent.mkdir()
+    pdf.write_bytes(b"%PDF-1.4")
+    browsed.clear()
+    appmod.App.open_guide(fake)
+    assert opened == [str(pdf)] and not browsed
