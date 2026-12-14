@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.6] - 2026-12-14
+
 - **Interface en anglais, phase 1**: **Options ▸ Langue** permet de choisir Français ou English (appliqué au prochain démarrage; le français reste par défaut). Cette première phase traduit les **menus, la barre d'outils, les onglets et l'état de connexion**. Le reste (dialogues, rapports PDF, messages) est encore en français et sera traduit dans les versions suivantes.
 
 ## [0.2.0-beta.5] - 2026-12-08
