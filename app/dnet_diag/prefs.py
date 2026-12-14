@@ -17,6 +17,7 @@ DEFAULTS = {
     "check_updates": True,            # vérifier les mises à jour au démarrage (une fois par jour)
     "include_prereleases": True,      # tant qu'il n'y a que des préversions
     "last_update_check": "",
+    "language": "fr",                 # "fr" | "en" (appliqué au démarrage)
     "sidebar": True,                  # panneau Clients et sites visible
     "company_name": "",               # « Mon entreprise »: en-tête et pied de page des rapports PDF
     "company_contact": "",            # adresse, téléphone, courriel (texte libre, plusieurs lignes)

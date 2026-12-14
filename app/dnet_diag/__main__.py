@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import APP_NAME, __version__, applog, single_instance
+from . import APP_NAME, __version__, applog, i18n, single_instance
 from .codes import CodeBook
 from .config import Config, default_config_path, load_config
 from .demo import demo_config
@@ -39,6 +39,7 @@ def main(argv=None) -> int:
     book = CodeBook.load()
     store = None if args.demo else ProfileStore()          # sites mémorisés automatiquement
     prefs = Preferences(persist=not args.demo)
+    i18n.set_language(prefs.get("language"))
     if args.config:                                         # option avancée: partir d'un fichier de réglages
         cfg = load_config(args.config)
     elif args.demo:

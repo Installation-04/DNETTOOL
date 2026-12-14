@@ -978,3 +978,29 @@ def test_settings_dialog_port_list_and_saves_device(real_app, monkeypatch):
     dlg.refresh_ports()
     assert "Aucun port série détecté" in dlg.lbl_ports.cget("text")
     dlg.destroy()
+
+
+def test_english_menus_tabs_and_language_option(book, tmp_path):
+    """Langue « en » au démarrage: menus, barre d'outils et onglets traduits; l'option de langue est enregistrée."""
+    _need_display()
+    from dnet_diag import i18n
+    from dnet_diag.ui.app import App
+    prefs = Preferences(tmp_path / "prefs")
+    i18n.set_language("en")
+    a = None
+    try:
+        a = App(Config(), book, demo=True, source_factory=lambda cfg: DemoSource(demo_config()), prefs=prefs)
+        _pump(a, 0.3)
+        labels = [a.menubar.entrycget(i, "label") for i in range(a.menubar.index("end") + 1)]
+        assert labels == ["File", "Edit", "View", "Connection", "Options", "Help"]
+        assert a.btn_pdf.cget("text") == "PDF report" and a.btn_connect.cget("text") == "Connect"
+        assert [a.tabs.tab(i, "text") for i in range(a.tabs.index("end"))][:3] == ["Nodes", "Network", "Log"]
+        a.select_tab("Journal")                               # les clés internes restent en français
+        a.var_lang.set("fr")
+        a._on_language("fr")
+        assert prefs.get("language") == "fr"
+        assert "restart" in a.lbl_msg.cget("text").lower()
+    finally:
+        if a is not None:
+            a._on_close()
+        i18n.set_language("fr")
