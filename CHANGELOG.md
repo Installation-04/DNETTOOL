@@ -4,6 +4,9 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+### Corrigé
+- Bloc FBD: les paramètres InOut n’ont plus d’ExternalAccess (Studio 5000 refusait l’import: «Incompatible External Access Value»).
+
 ## [0.2.0-beta.14] - 2026-12-15
 
 ### Modifié

@@ -302,8 +302,10 @@ def _aoi_param_xml(name, dt, dim, usage, desc) -> str:
     if dt in ("DINT", "BOOL", "SINT", "INT"):
         attrs += ' Radix="Decimal"'
     req = "true" if usage == "InOut" else "false"
-    ext = "Read/Write" if usage == "InOut" else "Read Only"
-    return (f'<Parameter {attrs} Required="{req}" Visible="true" ExternalAccess="{ext}">\n'
+    # Un paramètre InOut est une référence: Studio n'accepte pas d'ExternalAccess dessus
+    # (« Incompatible External Access Value »), les exports de Studio l'omettent.
+    ext = "" if usage == "InOut" else ' ExternalAccess="Read Only"'
+    return (f'<Parameter {attrs} Required="{req}" Visible="true"{ext}>\n'
             f"<Description>{_cdata(desc)}</Description>\n</Parameter>")
 
 
