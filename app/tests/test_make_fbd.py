@@ -63,8 +63,14 @@ def test_every_pin_is_wired_to_an_existing_element(files, name):
         wired[w.get("ToParam")] = int(w.get("FromID"))
     assert set(wired) <= set(params)                                  # aucune broche inventée
     for n, p in params.items():
-        if p.get("Required") == "true":
-            assert n in wired, f"broche obligatoire non câblée: {n}"
+        if p.get("Usage") == "Input" and n != "EnableIn":
+            assert n in wired, f"entrée non câblée: {n}"
+        if p.get("Usage") == "InOut":                                 # par référence: argument, pas de fil
+            assert n not in wired, f"un InOut ne se câble pas: {n}"
+    args = {a.get("Name"): a.get("Argument") for a in block.findall("InOutParameter")}
+    assert set(args) == {n for n, p in params.items() if p.get("Usage") == "InOut"}
+    assert all(args.values())
+    assert args["DeviceFailureRegister"].endswith("DeviceFailureRegister") and args["DNET_Failed"] == "DNET_Failed"
     assert len(set(wired.values())) == len(wired)                     # une source par broche
     for i in sheet.findall("IRef"):
         assert i.get("Operand")
@@ -137,3 +143,12 @@ def test_guide_covers_the_fbd_block(tmp_path):
     if "Instructions_installation_automate.pdf" not in files:
         pytest.skip("reportlab absent")
     assert (tmp_path / "Instructions_installation_automate.pdf").stat().st_size > 5000
+
+
+def test_inout_parameters_carry_no_external_access(files):
+    """Studio 5000 refuse ExternalAccess sur un paramètre InOut (« Incompatible External Access Value »)."""
+    d, _ = files
+    definition = ET.parse(d / f"{m.AOI_NAME}.L5X").getroot().find(".//AddOnInstructionDefinition")
+    for p in definition.findall("Parameters/Parameter"):
+        if p.get("Usage") == "InOut":
+            assert p.get("ExternalAccess") is None, p.get("Name")

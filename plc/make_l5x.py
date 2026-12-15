@@ -302,8 +302,10 @@ def _aoi_param_xml(name, dt, dim, usage, desc) -> str:
     if dt in ("DINT", "BOOL", "SINT", "INT"):
         attrs += ' Radix="Decimal"'
     req = "true" if usage == "InOut" else "false"
-    ext = "Read/Write" if usage == "InOut" else "Read Only"
-    return (f'<Parameter {attrs} Required="{req}" Visible="true" ExternalAccess="{ext}">\n'
+    # Un paramètre InOut est une référence: Studio n'accepte pas d'ExternalAccess dessus
+    # (« Incompatible External Access Value »), les exports de Studio l'omettent.
+    ext = "" if usage == "InOut" else ' ExternalAccess="Read Only"'
+    return (f'<Parameter {attrs} Required="{req}" Visible="true"{ext}>\n'
             f"<Description>{_cdata(desc)}</Description>\n</Parameter>")
 
 
@@ -354,14 +356,18 @@ def fbd_sheet_xml(scanner: str, profile: dict, spec: dict) -> str:
     source = {"Fault": pa["FAULT"], "DeviceFailureRegister": pa["FAILREG"], "DeviceStatus": pa["DEVSTATUS"]}
     for bit in STATUS_BITS:
         source["St" + bit] = f"{pa['SREG']}.{bit}"
-    params = [p for p in aoi_parameters(spec, profile)]
-    block_id = len(params)
-    irefs, wires = [], []
-    for i, (name, *_rest) in enumerate(params):
-        operand = source.get(name, name)             # les autres broches portent le nom du tag du programme
-        irefs.append(f'<IRef ID="{i}" X="40" Y="{40 + 40 * i}" Operand="{operand}"/>')
+    params = list(aoi_parameters(spec, profile))
+    inputs = [p[0] for p in params if p[3] == "Input"]
+    block_id = len(inputs)
+    irefs, wires, args = [], [], []
+    for i, name in enumerate(inputs):                # les entrées (par valeur) se câblent depuis un IRef
+        irefs.append(f'<IRef ID="{i}" X="40" Y="{40 + 40 * i}" Operand="{source.get(name, name)}"/>')
         wires.append(f'<Wire FromID="{i}" ToID="{block_id}" ToParam="{name}"/>')
-    block = f'<AddOnInstruction Name="{AOI_NAME}" ID="{block_id}" X="520" Y="40" Operand="{AOI_INSTANCE}"/>'
+    for name, _dt, _dim, usage, _desc in params:     # les InOut (par référence) ne se câblent pas: un argument
+        if usage == "InOut":
+            args.append(f'<InOutParameter Name="{name}" Argument="{source.get(name, name)}"/>')
+    block = (f'<AddOnInstruction Name="{AOI_NAME}" ID="{block_id}" X="520" Y="40" Operand="{AOI_INSTANCE}">\n'
+             + "\n".join(args) + "\n</AddOnInstruction>")
     return '<Sheet Number="1">\n' + "\n".join(irefs + [block] + wires) + "\n</Sheet>"
 
 
