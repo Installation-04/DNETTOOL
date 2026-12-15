@@ -4,6 +4,8 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.14] - 2026-12-15
+
 ### Modifié
 - Anglais (phase 3, tranche 2): les avis du bandeau (standard non installé, version du standard, tags du scanner) sont traduits.
 
