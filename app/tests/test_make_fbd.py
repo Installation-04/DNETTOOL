@@ -63,8 +63,14 @@ def test_every_pin_is_wired_to_an_existing_element(files, name):
         wired[w.get("ToParam")] = int(w.get("FromID"))
     assert set(wired) <= set(params)                                  # aucune broche inventée
     for n, p in params.items():
-        if p.get("Required") == "true":
-            assert n in wired, f"broche obligatoire non câblée: {n}"
+        if p.get("Usage") == "Input" and n != "EnableIn":
+            assert n in wired, f"entrée non câblée: {n}"
+        if p.get("Usage") == "InOut":                                 # par référence: argument, pas de fil
+            assert n not in wired, f"un InOut ne se câble pas: {n}"
+    args = {a.get("Name"): a.get("Argument") for a in block.findall("InOutParameter")}
+    assert set(args) == {n for n, p in params.items() if p.get("Usage") == "InOut"}
+    assert all(args.values())
+    assert args["DeviceFailureRegister"].endswith("DeviceFailureRegister") and args["DNET_Failed"] == "DNET_Failed"
     assert len(set(wired.values())) == len(wired)                     # une source par broche
     for i in sheet.findall("IRef"):
         assert i.get("Operand")
