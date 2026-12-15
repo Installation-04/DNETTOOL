@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Génère le standard DNET pour Studio 5000 à partir de tags.json et dnet_status.st.
 
-Fichiers produits (dans --out-dir; --language st | ladder | both):
+Fichiers produits (dans --out-dir; --language st | ladder | fbd | both | all):
   DNET_Event_UDT.L5X               UDT DNET_Event (Import Data Type)
   DNET_tags.csv                    tags, format "Tag Import/Export" de Studio 5000
   DNET_STATUS.st                   routine ST (copier-coller)
@@ -266,6 +266,135 @@ def full_ladder_l5x(spec, ctrl, sw_rev, program, routine, tag_scope, rungs) -> s
     return _root("Program", program, ctrl, sw_rev, body)
 
 
+# ------------------------------------------------------------------------------ FBD + bloc (AOI)
+AOI_NAME = "DNET_Diag_AOI"          # le bloc (Add-On Instruction)
+AOI_INSTANCE = "DNET_Diag_Inst"     # son tag d'instance, dans le programme
+FBD_SW_REV = "36.00"                # les fichiers FBD/AOI sont écrits pour Studio 5000 v36 (essayé sur 36.03)
+AOI_HIDDEN = {"i", "n", "b", "p", "DNET_StdVersion"}      # variables de travail: locales au bloc / hors bloc
+
+
+def aoi_parameters(spec: dict, profile: dict) -> list:
+    """Broches du bloc: (nom, type, dimension, usage, description).
+
+    Les valeurs du scanner entrent par valeur (Input); les tags du standard y sont reliés par référence (InOut):
+    ils restent des tags du programme, donc l'outil DNET Tool les lit comme avant."""
+    bits = int(profile["failure_bits"])
+    out = [("Fault", "DINT", None, "Input", "Scanner: mot de faute (Local:1:I.Fault)"),
+           ("StFault", "BOOL", None, "Input", "Scanner: StatusRegister.Fault"),
+           ("StDeviceFailure", "BOOL", None, "Input", "Scanner: StatusRegister.DeviceFailure"),
+           ("StCommFailure", "BOOL", None, "Input", "Scanner: StatusRegister.CommFailure"),
+           ("StDupNodeFail", "BOOL", None, "Input", "Scanner: StatusRegister.DupNodeFail"),
+           ("DeviceFailureRegister", "SINT" if bits == 8 else "INT", 64 // bits, "InOut",
+            "Scanner: registre de défaut des noeuds (Local:1:I.Status.DeviceFailureRegister)"),
+           ("DeviceStatus", profile.get("device_status_type", "SINT"), 64, "InOut",
+            "Scanner: code d'état de chaque noeud (Local:1:I.Status.DeviceStatus)")]
+    for t in spec["tags"]:
+        if t["name"] not in AOI_HIDDEN:
+            out.append((t["name"], t["type"], t.get("dim"), "InOut", t["description"]))
+    return out
+
+
+def _aoi_param_xml(name, dt, dim, usage, desc) -> str:
+    attrs = f'Name="{name}" TagType="Base" DataType="{dt}"'
+    if dim:
+        attrs += f' Dimensions="{dim}"'
+    attrs += f' Usage="{usage}"'
+    if dt in ("DINT", "BOOL", "SINT", "INT"):
+        attrs += ' Radix="Decimal"'
+    req = "true" if usage == "InOut" else "false"
+    ext = "Read/Write" if usage == "InOut" else "Read Only"
+    return (f'<Parameter {attrs} Required="{req}" Visible="true" ExternalAccess="{ext}">\n'
+            f"<Description>{_cdata(desc)}</Description>\n</Parameter>")
+
+
+def aoi_st(scanner: str, profile: dict, st_path: Path = HERE / "dnet_status.st") -> str:
+    """Le même ST que la routine, mais le scanner est lu par les broches du bloc (un bloc ne voit pas les tags du dehors)."""
+    text = st_path.read_text(encoding="utf-8")
+    for bit in STATUS_BITS:
+        text = text.replace("{SREG}." + bit, "St" + bit)
+    text = (text.replace("{FAULT}", "Fault").replace("{FAILREG}", "DeviceFailureRegister")
+            .replace("{DEVSTATUS}", "DeviceStatus").replace("{BITS}", str(int(profile["failure_bits"]))))
+    if "{" in text:
+        raise ValueError("Marqueur {…} non résolu dans le ST du bloc")
+    return text.rstrip("\n") + "\n"
+
+
+def aoi_l5x(spec, ctrl, sw_rev, scanner, profile, st_path: Path = HERE / "dnet_status.st") -> str:
+    now = "2026-01-01T00:00:00.000Z"
+    params = [
+        '<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" '
+        'Visible="false" ExternalAccess="Read Only"><Description><![CDATA[Enable Input - System Defined Parameter]]>'
+        "</Description></Parameter>",
+        '<Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Radix="Decimal" Required="false" '
+        'Visible="false" ExternalAccess="Read Only"><Description><![CDATA[Enable Output - System Defined Parameter]]>'
+        "</Description></Parameter>"]
+    params += [_aoi_param_xml(*p) for p in aoi_parameters(spec, profile)]
+    local = []
+    for name in ("i", "n", "b", "p"):
+        t = next(x for x in spec["tags"] if x["name"] == name)
+        local.append(f'<LocalTag Name="{name}" DataType="{t["type"]}" Radix="Decimal" ExternalAccess="None">\n'
+                     f"<Description>{_cdata(t['description'])}</Description>\n</LocalTag>")
+    body = (f"{udt_reference_xml(spec)}\n<AddOnInstructionDefinitions Use=\"Context\">\n"
+            f'<AddOnInstructionDefinition Use="Target" Name="{AOI_NAME}" Revision="1.0" ExecutePrescan="false" '
+            f'ExecutePostscan="false" ExecuteEnableInFalse="false" CreatedDate="{now}" CreatedBy="DNET Tool" '
+            f'EditedDate="{now}" EditedBy="DNET Tool" SoftwareRevision="v{sw_rev}">\n'
+            f"<Description>{_cdata('Suivi de fautes DeviceNet (scanner 1769-SDN/B): compteurs, journal, heures')}</Description>\n"
+            f"<Parameters>\n" + "\n".join(params) + "\n</Parameters>\n<LocalTags>\n" + "\n".join(local) +
+            f'\n</LocalTags>\n<Routines>\n<Routine Name="Logic" Type="ST">\n<STContent>\n'
+            f"{st_lines_xml(aoi_st(scanner, profile, st_path))}\n</STContent>\n</Routine>\n</Routines>\n"
+            "</AddOnInstructionDefinition>\n</AddOnInstructionDefinitions>")
+    return _root("AddOnInstructionDefinition", AOI_NAME, ctrl, sw_rev, body)
+
+
+def fbd_sheet_xml(scanner: str, profile: dict, spec: dict) -> str:
+    """Une feuille FBD: le bloc entouré de ses IRef (un par broche) et de ses fils.
+
+    Ordre des éléments imposé par Studio 5000 (XMLSrv_E_ELEMENT_OUT_OF_ORDER sinon): IRef, ORef, …, AddOnInstruction, Wire."""
+    pa = scanner_paths(scanner, profile)
+    source = {"Fault": pa["FAULT"], "DeviceFailureRegister": pa["FAILREG"], "DeviceStatus": pa["DEVSTATUS"]}
+    for bit in STATUS_BITS:
+        source["St" + bit] = f"{pa['SREG']}.{bit}"
+    params = [p for p in aoi_parameters(spec, profile)]
+    block_id = len(params)
+    irefs, wires = [], []
+    for i, (name, *_rest) in enumerate(params):
+        operand = source.get(name, name)             # les autres broches portent le nom du tag du programme
+        irefs.append(f'<IRef ID="{i}" X="40" Y="{40 + 40 * i}" Operand="{operand}"/>')
+        wires.append(f'<Wire FromID="{i}" ToID="{block_id}" ToParam="{name}"/>')
+    block = f'<AddOnInstruction Name="{AOI_NAME}" ID="{block_id}" X="520" Y="40" Operand="{AOI_INSTANCE}"/>'
+    return '<Sheet Number="1">\n' + "\n".join(irefs + [block] + wires) + "\n</Sheet>"
+
+
+def fbd_routine_xml(scanner, profile, spec, routine, use="") -> str:
+    return (f'<Routine{use} Name="{routine}" Type="FBD">\n'
+            f'<FBDContent SheetSize="B - 11 x 17 in" SheetOrientation="Landscape">\n'
+            f"{fbd_sheet_xml(scanner, profile, spec)}\n</FBDContent>\n</Routine>")
+
+
+def fbd_routine_l5x(spec, ctrl, sw_rev, program, routine, scanner, profile) -> str:
+    """Routine seule (même enveloppe qu'un export de Studio 5000 v36), pour Add > Import Routine…"""
+    body = (f'<Programs Use="Context">\n<Program Use="Context" Name="{program}">\n<Routines Use="Context">\n'
+            f'{fbd_routine_xml(scanner, profile, spec, routine, use=' Use="Target"')}\n</Routines>\n</Program>\n</Programs>')
+    return _root("Routine", routine, ctrl, sw_rev, body).replace(
+        'TargetType="Routine"', 'TargetType="Routine" TargetSubType="FBD"', 1)
+
+
+def full_fbd_l5x(spec, ctrl, sw_rev, program, routine, tag_scope, scanner, profile) -> str:
+    tags = "\n".join(tag_xml(t) for t in spec["tags"])
+    inst = (f'<Tag Name="{AOI_INSTANCE}" TagType="Base" DataType="{AOI_NAME}" Constant="false" '
+            f'ExternalAccess="Read/Write">\n<Description>{_cdata("Instance du bloc de suivi des fautes DeviceNet")}'
+            f"</Description>\n</Tag>")
+    ctrl_tags = f'<Tags Use="Context">\n{tags}\n{inst}\n</Tags>\n' if tag_scope == "controller" else ""
+    prog_tags = f"<Tags>\n{tags}\n{inst}\n</Tags>\n" if tag_scope == "program" else ""
+    aoi_ref = (f'<AddOnInstructionDefinitions Use="Context">\n<AddOnInstructionDefinition Use="Reference" '
+               f'Name="{AOI_NAME}"/>\n</AddOnInstructionDefinitions>')
+    body = (f'{udt_reference_xml(spec)}\n{aoi_ref}\n{ctrl_tags}<Programs Use="Context">\n'
+            f'<Program Use="Target" Name="{program}" TestEdits="false" MainRoutineName="{routine}" '
+            f'Disabled="false" UseAsFolder="false">\n{prog_tags}<Routines>\n'
+            f"{fbd_routine_xml(scanner, profile, spec, routine)}\n</Routines>\n</Program>\n</Programs>")
+    return _root("Program", program, ctrl, sw_rev, body)
+
+
 # ----------------------------------------------------------------------------- CSV
 def tags_csv(spec, ctrl, sw_rev, scope_name: str) -> str:
     """Format 'Tag Import/Export' de Studio 5000. scope_name vide = contrôleur."""
@@ -285,7 +414,7 @@ def tags_csv(spec, ctrl, sw_rev, scope_name: str) -> str:
 
 
 # ----------------------------------------------------------------------------- main
-LANGUAGES = ("st", "ladder", "both")
+LANGUAGES = ("st", "ladder", "fbd", "both", "all")   # both = ST + ladder; all = ST + ladder + FBD
 
 
 def generate(scanner, program, routine, controller, tag_scope="program", sw_rev=DEFAULT_SW_REV,
@@ -297,21 +426,21 @@ def generate(scanner, program, routine, controller, tag_scope="program", sw_rev=
         if not rx.match(val):
             raise ValueError(f"{label} invalide: {val!r}")
     if language not in LANGUAGES:
-        raise ValueError(f"--language invalide: {language!r} (st, ladder ou both)")
+        raise ValueError(f"--language invalide: {language!r} (st, ladder, fbd, both ou all)")
     prof = resolve_profile(profile)
     spec = load_spec(spec_path)
     files = {
         "DNET_Event_UDT.L5X": udt_l5x(spec, controller, sw_rev),
         "DNET_tags.csv": tags_csv(spec, controller, sw_rev, program if tag_scope == "program" else ""),
     }
-    if language in ("st", "both"):
+    if language in ("st", "both", "all"):
         st = render_st(scanner, st_path, prof)
         problems = check_st_rules(st, spec)
         if problems:
             raise ValueError("Routine ST non conforme:\n  " + "\n  ".join(problems))
         files[f"{routine}.st"] = st
         files["DNET_Programme_ST.L5X"] = full_l5x(spec, controller, sw_rev, import_program, routine, tag_scope, st)
-    if language in ("ladder", "both"):
+    if language in ("ladder", "both", "all"):
         rungs = ladder_rungs(scanner, prof)
         problems = check_ladder_rules(rungs, spec)
         if problems:
@@ -320,6 +449,12 @@ def generate(scanner, program, routine, controller, tag_scope="program", sw_rev=
         files[f"{routine}_ladder.L5X"] = ladder_routine_l5x(rungs, controller, sw_rev, program, routine)
         files["DNET_Programme_Ladder.L5X"] = full_ladder_l5x(spec, controller, sw_rev, import_program, routine,
                                                                      tag_scope, rungs)
+    if language in ("fbd", "all"):
+        rev = FBD_SW_REV if sw_rev == DEFAULT_SW_REV else sw_rev
+        files[f"{AOI_NAME}.L5X"] = aoi_l5x(spec, controller, rev, scanner, prof, st_path)
+        files[f"{routine}_fbd.L5X"] = fbd_routine_l5x(spec, controller, rev, program, routine, scanner, prof)
+        files["DNET_Programme_FBD.L5X"] = full_fbd_l5x(spec, controller, rev, import_program, routine, tag_scope,
+                                                       scanner, prof)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
@@ -364,8 +499,8 @@ def main(argv=None) -> int:
     ap.add_argument("--controller-name", default="Controller", help="nom du contrôleur (informatif)")
     ap.add_argument("--tag-scope", choices=["program", "controller"], default="program")
     ap.add_argument("--sw-revision", default=DEFAULT_SW_REV, help="révision Logix du fichier (ex. 20.00, 32.00)")
-    ap.add_argument("--language", choices=LANGUAGES, default="both",
-                    help="st, ladder ou both (défaut): quelles versions de la routine générer")
+    ap.add_argument("--language", choices=LANGUAGES, default="all",
+                    help="st, ladder, fbd, both (ST + ladder) ou all (défaut): quelles versions générer")
     ap.add_argument("--profile", default="", help="disposition des tags du scanner (voir scanner_profiles.json)")
     ap.add_argument("--no-guide", action="store_true", help="ne pas générer le guide PDF")
     ap.add_argument("--out-dir", default="out")

@@ -60,14 +60,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\docs\STANDARD.md"; DestDir: "{app}\Documentation"; Flags: ignoreversion
 Source: "{#StandardDir}\*"; DestDir: "{app}\Standard automate"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{group}\{#AppName} (démonstration, sans automate)"; Filename: "{app}\{#AppExe}"; Parameters: "--demo"
 Name: "{group}\Standard automate (fichiers pour Studio 5000)"; Filename: "{app}\Standard automate"
-Name: "{group}\Documentation (installation du standard)"; Filename: "{app}\Documentation\STANDARD.md"
+Name: "{group}\Documentation (installation du standard)"; Filename: "{app}\Standard automate\Instructions_installation_automate.pdf"
 Name: "{group}\Désinstaller {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 

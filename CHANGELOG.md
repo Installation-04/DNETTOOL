@@ -4,6 +4,12 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.13] - 2026-12-15
+
+- **Version FBD (schéma à blocs) avec un bloc « tout inclus »**: `plc/make_l5x.py --language fbd` (ou `all`, maintenant le défaut) génère `DNET_Diag_AOI.L5X`, une **Add-On Instruction** qui contient toute la logique (ST à l'intérieur), `DNET_Programme_FBD.L5X` (programme avec une routine FBD d'une feuille: le bloc, ses broches reliées au scanner et aux tags du standard, et son tag d'instance `DNET_Diag_Inst`) et `DNET_STATUS_fbd.L5X` (la routine seule, même enveloppe qu'un export de Studio 5000 v36). Les tags restent dans le programme: DNET Tool les lit comme pour le ST et le ladder. Format écrit d'après le schéma L5X publié par des projets tiers (ordre des éléments d'une feuille, attributs de `IRef`, `Block`, `Wire`, `AddOnInstruction`) et un export FBD vide de Studio 5000 v36.03; les manuels de Rockwell n'ont pas pu être lus (accès refusé). **Non essayé dans Studio 5000**: à valider sur une copie du projet. Les fichiers FBD sont écrits en version 36.00 (`--sw-revision` pour une autre version). Le guide PDF a une section 3c.
+
+- **Guide d'installation en PDF dans le logiciel**: *Aide ▸ Guide d'installation du standard automate* ouvre maintenant le **PDF** (`Standard automate\Instructions_installation_automate.pdf`, installé avec l'outil) au lieu du fichier `.md`. Sans l'installateur (version portable), il ouvre la page des releases où le PDF est dans le paquet `DNET-Standard-automate.zip`. Le raccourci du menu Démarrer pointe aussi vers le PDF, et les messages de l'outil renvoient au guide PDF.
+
 ## [0.2.0-beta.12] - 2026-12-14
 
 - **Import Studio 5000 v36 corrigé (ladder)**: le L5X du programme redéfinissait le type `DNET_Event` en mode « Context », ce qui faisait planter Logix Designer V36.03 (erreur 0x80004003, « Invalid pointer »), même avec une seule échelle vide. Les programmes ST et ladder **font maintenant référence** au type, comme un export de Studio 5000 (importer d'abord `DNET_Event_UDT.L5X`). Essai réel: le programme ladder s'importe sur Studio 5000 v36.03. Le guide PDF précise que `DNET_tags.csv` ne sert qu'à la méthode alternative (son scope est le programme existant).

@@ -1993,15 +1993,23 @@ class App(tk.Tk):
     # ------------------------------------------------------------ aide, mises à jour, à propos
     UPDATE_MENU_INDEX = 4
 
+    GUIDE_PDF = Path("Standard automate") / "Instructions_installation_automate.pdf"
+
+    def guide_path(self) -> Optional[Path]:
+        """Le guide d'installation (PDF) installé à côté de l'exécutable, s'il existe."""
+        p = Path(sys.executable).parent / self.GUIDE_PDF
+        return p if getattr(sys, "frozen", False) and p.is_file() else None
+
     def open_guide(self):
-        local = Path(sys.executable).parent / "Documentation" / "STANDARD.md"
+        local = self.guide_path()
         try:
-            if getattr(sys, "frozen", False) and local.is_file() and hasattr(os, "startfile"):
+            if local is not None and hasattr(os, "startfile"):
                 os.startfile(str(local))
                 return
         except OSError:
             pass
-        webbrowser.open(f"{REPO_URL}/blob/main/docs/STANDARD.md")
+        # Pas installé (version portable, mode développement): le PDF est dans le paquet « Standard automate » de la release.
+        webbrowser.open(f"{REPO_URL}/releases/latest")
 
     def check_updates_dialog(self):
         from .updates import UpdateDialog

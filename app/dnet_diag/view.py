@@ -54,12 +54,12 @@ def build_view(snap: Snapshot, cfg: Config, book: CodeBook) -> ViewModel:
         vm.notices.append(("warn",
             "Standard DNET non installé dans l'automate (tags absents: "
             + ", ".join(core_missing[:4]) + (" …" if len(core_missing) > 4 else "")
-            + "). Seul l'état du scanner est affiché. Voir docs/STANDARD.md."))
+            + "). Seul l'état du scanner est affiché. Voir le guide PDF (Aide ▸ Guide d'installation du standard automate)."))
     elif version_missing:
         vm.notices.append(("warn",
             "Le tag DNET_StdVersion est absent de l'automate; les autres tags du standard sont lus "
             "normalement. Créer DNET_StdVersion (DINT) = 1 au même endroit que les autres tags "
-            "(docs/STANDARD.md, étape 3)."))
+            "(guide PDF d'installation, étape 3)."))
     elif snap.std_version is None:
         vm.notices.append(("warn", "DNET_StdVersion illisible."))
     elif snap.std_version < 1:

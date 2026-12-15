@@ -29,6 +29,8 @@ def _steps(language: str, routine: str, program: str, scanner: str, n_rungs: int
         return st
     if language == "ladder":
         return ld
+    if language == "fbd":
+        return []
     return st + ["--"] + ld
 
 
@@ -95,8 +97,10 @@ def build_guide(path, scanner="Local:1", program="MainProgram", routine="DNET_ST
         return ListFlowable([ListItem(P(i), leftIndent=18) for i in items], bulletType="1", start=start,
                             leftIndent=18)
 
-    st_file, ld_file = "DNET_Programme_ST.L5X", "DNET_Programme_Ladder.L5X"
-    pick = {"st": st_file, "ladder": ld_file}.get(language, f"{st_file} (ST) ou {ld_file} (ladder)")
+    st_file, ld_file, fbd_file = "DNET_Programme_ST.L5X", "DNET_Programme_Ladder.L5X", "DNET_Programme_FBD.L5X"
+    pick = {"st": st_file, "ladder": ld_file, "fbd": fbd_file,
+            "both": f"{st_file} (ST) ou {ld_file} (ladder)",
+            "all": f"{st_file} (ST), {ld_file} (ladder) ou {fbd_file} (FBD)"}.get(language, st_file)
     where = ("dans le programme importé (scope programme)" if tag_scope == "program"
              else "au scope contrôleur")
     story += [P("3. Méthode recommandée: importer le programme", h2),
@@ -121,8 +125,8 @@ def build_guide(path, scanner="Local:1", program="MainProgram", routine="DNET_ST
               P("Ne pas importer les deux fichiers de programme (ST et ladder): ils portent le même nom. Le menu "
                 "exact peut différer selon la version de Studio 5000. Le fichier DNET_tags.csv ne sert qu'à la méthode "
                 f"alternative 3b (son scope est le programme existant « {program} », pas {import_program}).", small)]
-    if language == "both":
-        story.append(P("Les deux fichiers de programme font la même chose: importer celui qui correspond à la "
+    if language in ("both", "all"):
+        story.append(P("Les fichiers de programme font la même chose: importer celui qui correspond à la "
                        "version choisie à la section 1.", small))
 
     story += [P("3b. Méthode alternative: ajouter une routine à un programme existant", h2),
@@ -139,7 +143,7 @@ def build_guide(path, scanner="Local:1", program="MainProgram", routine="DNET_ST
         i = steps.index("--")
         story += [P("<b>Version ST</b>", body), lst(steps[:i]), Spacer(1, 4),
                   P("<b>Version ladder</b>", body), lst(steps[i + 1:])]
-    else:
+    elif steps:
         story.append(lst(steps))
     story += [Spacer(1, 4), numbered([
         f"Appeler la routine: dans la routine principale du programme, ajouter un JSR vers {routine}, après la "
@@ -147,6 +151,24 @@ def build_guide(path, scanner="Local:1", program="MainProgram", routine="DNET_ST
         "Vérifier, télécharger et contrôler en ligne comme aux étapes 4 et 5 ci-dessus."], start=4),
               P(f"Dans DNET Tool, le champ Programme est alors <b>{program if tag_scope == 'program' else '(vide)'}</b>.",
                 small)]
+
+    if language in ("fbd", "all"):
+        story += [P("3c. Version FBD (bloc DNET_Diag_AOI)", h2),
+                  P("Le bloc <b>DNET_Diag_AOI</b> est une Add-On Instruction qui contient toute la logique (ST à "
+                    "l'intérieur). La routine FBD n'a qu'une feuille: le bloc, ses broches reliées au scanner et aux "
+                    "tags du standard. Les tags restent dans le programme, donc DNET Tool les lit comme pour le ST "
+                    "et le ladder (champ Programme inchangé).", body),
+                  numbered([
+                      "Importer l'UDT DNET_Event_UDT.L5X (comme à la section 3).",
+                      "Importer le bloc: Assets > Add-On Instructions > clic droit > Import Add-On Instruction… > "
+                      "DNET_Diag_AOI.L5X. Version de Studio 5000 du fichier: 36.00 (importable en v36 ou plus récent; "
+                      "pour une version plus ancienne, regénérer avec --sw-revision).",
+                      f"Importer le programme: clic droit sur la tâche > Import Program… > {fbd_file}. "
+                      f"Ou, dans un programme existant: Add > Import Routine… > {routine}_fbd.L5X.",
+                      "Si un message demande l'instance du bloc, elle s'appelle DNET_Diag_Inst. Vérifier (Verify) "
+                      "sans erreur, puis contrôler en ligne comme aux étapes 4 et 5 de la section 3."]),
+                  P("Version FBD non encore essayée dans Studio 5000 au moment de la génération: valider sur une copie "
+                    "du projet. Si l'import est refusé, utiliser la version ST.", warn)]
 
     story += [P("4. Compatibilité entre versions et modules", h2),
               P(f"Les noms et la disposition des tags du scanner peuvent varier selon le module, la version de "

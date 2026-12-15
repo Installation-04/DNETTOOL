@@ -191,7 +191,7 @@ def test_unknown_profile_and_language_rejected(tmp_path):
     with pytest.raises(ValueError):
         m.resolve_profile("nimporte")
     with pytest.raises(ValueError):
-        m.generate(SCANNER, "MainProgram", "DNET_STATUS", "PCL_200", out_dir=tmp_path, language="fbd")
+        m.generate(SCANNER, "MainProgram", "DNET_STATUS", "PCL_200", out_dir=tmp_path, language="plc")
 
 
 def test_ladder_rules_detect_problems():
