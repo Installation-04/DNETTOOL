@@ -39,7 +39,7 @@ def _tr_literals():
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent / "dnet_diag"
     out = []
-    for f in (root / "ui").glob("*.py"):
+    for f in list((root / "ui").glob("*.py")) + [root / "view.py"]:
         for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "tr"
                     and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)):

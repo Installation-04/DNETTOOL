@@ -230,6 +230,33 @@ EN.update({
 })
 
 
+EN.update({
+    "Standard DNET non installé dans l'automate (tags absents: {tags}). "
+    "Seul l'état du scanner est affiché. Voir le guide PDF "
+    "(Aide ▸ Guide d'installation du standard automate).":
+        "DNET standard not installed in the PLC (missing tags: {tags}). Only the scanner "
+        "state is shown. See the PDF guide (Help ▸ PLC standard installation guide).",
+    "Le tag DNET_StdVersion est absent de l'automate; les autres tags du standard sont "
+    "lus normalement. Créer DNET_StdVersion (DINT) = 1 au même endroit que les autres "
+    "tags (guide PDF d'installation, étape 3).":
+        "The DNET_StdVersion tag is missing from the PLC; the other standard tags are read "
+        "normally. Create DNET_StdVersion (DINT) = 1 in the same place as the other tags "
+        "(PDF installation guide, step 3).",
+    "DNET_StdVersion illisible.": "DNET_StdVersion unreadable.",
+    "DNET_StdVersion = 0: valeur non initialisée dans "
+    "l'automate (mettre 1).":
+        "DNET_StdVersion = 0: value not initialized in the PLC (set it to 1).",
+    "Le standard installé est en version {v}, plus récente que celle supportée par "
+    "l'outil ({max}). Mettre l'outil à jour.":
+        "The installed standard is version {v}, newer than the one this tool supports "
+        "({max}). Update the tool.",
+    "Tags du scanner introuvables: {tags}. Vérifier le champ \"scanner\" de la config "
+    "(actuel: {scanner}).":
+        "Scanner tags not found: {tags}. Check the \"scanner\" field of the config "
+        "(current: {scanner}).",
+})
+
+
 def set_language(lang: str) -> str:
     global _lang
     _lang = lang if lang in LANGUAGES else "fr"

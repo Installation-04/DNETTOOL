@@ -4,6 +4,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/); versi
 
 ## [Non publié]
 
+## [0.2.0-beta.14] - 2026-12-15
+
+### Modifié
+- Anglais (phase 3, tranche 2): les avis du bandeau (standard non installé, version du standard, tags du scanner) sont traduits.
+
 ## [0.2.0-beta.13] - 2026-12-15
 
 - **Version FBD (schéma à blocs) avec un bloc « tout inclus »**: `plc/make_l5x.py --language fbd` (ou `all`, maintenant le défaut) génère `DNET_Diag_AOI.L5X`, une **Add-On Instruction** qui contient toute la logique (ST à l'intérieur), `DNET_Programme_FBD.L5X` (programme avec une routine FBD d'une feuille: le bloc, ses broches reliées au scanner et aux tags du standard, et son tag d'instance `DNET_Diag_Inst`) et `DNET_STATUS_fbd.L5X` (la routine seule, même enveloppe qu'un export de Studio 5000 v36). Les tags restent dans le programme: DNET Tool les lit comme pour le ST et le ladder. Format écrit d'après le schéma L5X publié par des projets tiers (ordre des éléments d'une feuille, attributs de `IRef`, `Block`, `Wire`, `AddOnInstruction`) et un export FBD vide de Studio 5000 v36.03; les manuels de Rockwell n'ont pas pu être lus (accès refusé). **Non essayé dans Studio 5000**: à valider sur une copie du projet. Les fichiers FBD sont écrits en version 36.00 (`--sw-revision` pour une autre version). Le guide PDF a une section 3c.
