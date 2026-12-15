@@ -10,6 +10,7 @@ from .codes import CodeBook
 from .config import Config
 from .decoders import (build_node_rows, decode_journal, derive_any_fault, faulted_rows,
                        plc_now, scanner_state)
+from .i18n import tr
 from .models import Snapshot
 
 
@@ -52,29 +53,32 @@ def build_view(snap: Snapshot, cfg: Config, book: CodeBook) -> ViewModel:
     vm.core_missing = core_missing
     if core_missing:
         vm.notices.append(("warn",
-            "Standard DNET non installé dans l'automate (tags absents: "
-            + ", ".join(core_missing[:4]) + (" …" if len(core_missing) > 4 else "")
-            + "). Seul l'état du scanner est affiché. Voir le guide PDF (Aide ▸ Guide d'installation du standard automate)."))
+            tr("Standard DNET non installé dans l'automate (tags absents: {tags}). "
+               "Seul l'état du scanner est affiché. Voir le guide PDF "
+               "(Aide ▸ Guide d'installation du standard automate).").format(
+                tags=", ".join(core_missing[:4]) + (" …" if len(core_missing) > 4 else ""))))
     elif version_missing:
         vm.notices.append(("warn",
-            "Le tag DNET_StdVersion est absent de l'automate; les autres tags du standard sont lus "
-            "normalement. Créer DNET_StdVersion (DINT) = 1 au même endroit que les autres tags "
-            "(guide PDF d'installation, étape 3)."))
+            tr("Le tag DNET_StdVersion est absent de l'automate; les autres tags du standard sont "
+               "lus normalement. Créer DNET_StdVersion (DINT) = 1 au même endroit que les autres "
+               "tags (guide PDF d'installation, étape 3).")))
     elif snap.std_version is None:
-        vm.notices.append(("warn", "DNET_StdVersion illisible."))
+        vm.notices.append(("warn", tr("DNET_StdVersion illisible.")))
     elif snap.std_version < 1:
-        vm.notices.append(("warn", "DNET_StdVersion = 0: valeur non initialisée dans l'automate "
-                           "(mettre 1)."))
+        vm.notices.append(("warn", tr("DNET_StdVersion = 0: valeur non initialisée dans "
+                                      "l'automate (mettre 1).")))
     elif snap.std_version > SUPPORTED_STD_VERSION:
         vm.notices.append(("warn",
-            f"Le standard installé est en version {snap.std_version}, plus récente que celle "
-            f"supportée par l'outil ({SUPPORTED_STD_VERSION}). Mettre l'outil à jour."))
+            tr("Le standard installé est en version {v}, plus récente que celle supportée par "
+               "l'outil ({max}). Mettre l'outil à jour.").format(
+                v=snap.std_version, max=SUPPORTED_STD_VERSION)))
     vm.standard_ok = not core_missing and (version_missing or (
         snap.std_version is not None and 1 <= snap.std_version <= SUPPORTED_STD_VERSION))
 
     if sc_missing:
         vm.notices.append(("err",
-            "Tags du scanner introuvables: " + ", ".join(sc_missing[:3])
-            + (" …" if len(sc_missing) > 3 else "")
-            + f". Vérifier le champ \"scanner\" de la config (actuel: {cfg.scanner})."))
+            tr("Tags du scanner introuvables: {tags}. Vérifier le champ \"scanner\" de la config "
+               "(actuel: {scanner}).").format(
+                tags=", ".join(sc_missing[:3]) + (" …" if len(sc_missing) > 3 else ""),
+                scanner=cfg.scanner)))
     return vm
